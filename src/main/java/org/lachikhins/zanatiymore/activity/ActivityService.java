@@ -1,0 +1,405 @@
+package org.lachikhins.zanatiymore.activity;
+
+import lombok.RequiredArgsConstructor;
+import org.lachikhins.zanatiymore.activity.dto.*;
+import org.lachikhins.zanatiymore.common.api.PageResponse;
+import org.lachikhins.zanatiymore.common.exception.BadRequestException;
+import org.lachikhins.zanatiymore.common.exception.ForbiddenException;
+import org.lachikhins.zanatiymore.common.exception.NotFoundException;
+import org.lachikhins.zanatiymore.common.util.GeoUtils;
+import org.lachikhins.zanatiymore.organization.Organization;
+import org.lachikhins.zanatiymore.organization.OrganizationRepository;
+import org.lachikhins.zanatiymore.schedule.Schedule;
+import org.lachikhins.zanatiymore.schedule.ScheduleRepository;
+import org.lachikhins.zanatiymore.security.SecurityUtils;
+import org.lachikhins.zanatiymore.taxonomy.Taxonomy;
+import org.lachikhins.zanatiymore.taxonomy.TaxonomyRepository;
+import org.lachikhins.zanatiymore.taxonomy.TaxonomyType;
+import org.lachikhins.zanatiymore.taxonomy.dto.TaxonomyResponse;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ActivityService {
+
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final ActivityRepository activityRepository;
+    private final ScheduleRepository scheduleRepository;
+    private final OrganizationRepository organizationRepository;
+    private final TaxonomyRepository taxonomyRepository;
+
+    @Transactional(readOnly = true)
+    public PageResponse<ActivityListItemResponse> list(ActivityFilter f) {
+        Specification<Activity> spec = ActivitySpecifications.build(f);
+        List<Activity> activities = activityRepository
+                .findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        if (activities.isEmpty()) {
+            return PageResponse.of(List.of(), f.page(), f.size(), 0);
+        }
+
+        List<Activity> taxonomyFiltered = filterByTaxonomy(activities, f.categoryId(), f.tagId());
+        Map<Long, List<Schedule>> schedules = loadSchedules(taxonomyFiltered);
+
+        List<ActivityListItemResponse> items = taxonomyFiltered.stream()
+                .filter(a -> !f.hasSeats() || hasSeats(schedules.getOrDefault(a.getId(), List.of())))
+                .filter(a -> matchesWhen(schedules.getOrDefault(a.getId(), List.of()), f.when()))
+                .map(a -> toListItem(a, schedules.getOrDefault(a.getId(), List.of()), distance(a, f)))
+                .filter(item -> f.radiusKm() == null || item.distanceKm() == null || item.distanceKm() <= f.radiusKm())
+                .toList();
+
+        List<ActivityListItemResponse> sorted = sort(items, f.sort());
+
+        int total = sorted.size();
+        int from = f.page() * f.size();
+        int to = Math.min(from + f.size(), total);
+        List<ActivityListItemResponse> page = from >= total ? List.of() : sorted.subList(from, to);
+        return PageResponse.of(page, f.page(), f.size(), total);
+    }
+
+    public List<Activity> filterByTaxonomy(List<Activity> activities, Long categoryId, Long tagId) {
+        if (categoryId == null && tagId == null) {
+            return activities;
+        }
+        Set<Long> categories = categoryId == null ? null : collectDescendantIds(categoryId);
+        return activities.stream()
+                .filter(a -> matchesTaxonomy(a, categories, tagId))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ActivityDetailResponse get(Long id) {
+        Activity activity = activityRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Activity not found"));
+        List<Schedule> schedules = scheduleRepository.findByActivityIdAndActiveTrueOrderByStartTimeAsc(id);
+        return toDetail(activity, schedules);
+    }
+
+    @Transactional
+    public ActivityDetailResponse create(Long userId, CreateActivityRequest req) {
+        Organization organization = organizationRepository.findById(req.organizationId())
+                .orElseThrow(() -> new NotFoundException("Organization not found"));
+        assertOrganizationOwner(organization, userId);
+
+        Activity activity = new Activity();
+        activity.setOrganization(organization);
+        activity.setTaxonomies(loadTaxonomies(req.taxonomyIds()));
+        activity.setTitle(req.title());
+        activity.setType(req.type());
+        activity.setDescription(req.description());
+        activity.setAddress(req.address());
+        activity.setLat(req.lat());
+        activity.setLng(req.lng());
+        activity.setMinAge(req.minAge());
+        activity.setAdultOnly(req.adultOnly());
+        activity.setPriceFrom(req.priceFrom());
+        activity.setPriceUnit(req.priceUnit());
+        activity.setFree(req.free());
+        activity.setHasTrial(req.hasTrial());
+        activity.setAllowsSingle(req.allowsSingle());
+        activity.setCanComeAlone(req.canComeAlone());
+        activity.setColor(req.color());
+        activity.setStatus(parseStatus(req.status()));
+
+        Activity saved = activityRepository.save(activity);
+        return toDetail(saved, List.of());
+    }
+
+    @Transactional
+    public ActivityDetailResponse update(Long userId, Long id, UpdateActivityRequest req) {
+        Activity activity = activityRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Activity not found"));
+        assertOrganizationOwner(activity.getOrganization(), userId);
+
+        if (req.taxonomyIds() != null) {
+            activity.setTaxonomies(loadTaxonomies(req.taxonomyIds()));
+        }
+        if (req.title() != null) activity.setTitle(req.title());
+        if (req.type() != null) activity.setType(req.type());
+        if (req.description() != null) activity.setDescription(req.description());
+        if (req.address() != null) activity.setAddress(req.address());
+        if (req.lat() != null) activity.setLat(req.lat());
+        if (req.lng() != null) activity.setLng(req.lng());
+        if (req.minAge() != null) activity.setMinAge(req.minAge());
+        if (req.adultOnly() != null) activity.setAdultOnly(req.adultOnly());
+        if (req.priceFrom() != null) activity.setPriceFrom(req.priceFrom());
+        if (req.priceUnit() != null) activity.setPriceUnit(req.priceUnit());
+        if (req.free() != null) activity.setFree(req.free());
+        if (req.hasTrial() != null) activity.setHasTrial(req.hasTrial());
+        if (req.allowsSingle() != null) activity.setAllowsSingle(req.allowsSingle());
+        if (req.canComeAlone() != null) activity.setCanComeAlone(req.canComeAlone());
+        if (req.color() != null) activity.setColor(req.color());
+        if (req.status() != null) activity.setStatus(parseStatus(req.status()));
+
+        List<Schedule> schedules = scheduleRepository.findByActivityIdAndActiveTrueOrderByStartTimeAsc(id);
+        return toDetail(activityRepository.save(activity), schedules);
+    }
+
+    @Transactional
+    public void delete(Long userId, Long id) {
+        Activity activity = activityRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Activity not found"));
+        assertOrganizationOwner(activity.getOrganization(), userId);
+        activityRepository.delete(activity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActivityListItemResponse> listByOrganizationSlug(String slug) {
+        Organization organization = organizationRepository.findBySlug(slug)
+                .orElseThrow(() -> new NotFoundException("Organization not found"));
+        return toListItems(activityRepository.findByOrganizationIdOrderByCreatedAtDesc(organization.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActivityListItemResponse> listByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return toListItems(activityRepository.findAllById(ids));
+    }
+
+    public List<ActivityListItemResponse> toListItems(List<Activity> activities) {
+        if (activities == null || activities.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<Schedule>> schedules = loadSchedules(activities);
+        return activities.stream()
+                .map(a -> toListItem(a, schedules.getOrDefault(a.getId(), List.of()), null))
+                .toList();
+    }
+
+    private Set<Taxonomy> loadTaxonomies(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return new HashSet<>();
+        }
+        List<Taxonomy> found = taxonomyRepository.findAllById(ids);
+        long distinct = ids.stream().distinct().count();
+        if (found.size() != distinct) {
+            throw new NotFoundException("One or more taxonomies not found");
+        }
+        return new HashSet<>(found);
+    }
+
+    private Set<Long> collectDescendantIds(Long rootId) {
+        List<Taxonomy> all = taxonomyRepository.findAll();
+        Map<Long, List<Long>> childrenByParent = all.stream()
+                .filter(t -> t.getParentId() != null)
+                .collect(Collectors.groupingBy(
+                        Taxonomy::getParentId,
+                        Collectors.mapping(Taxonomy::getId, Collectors.toList())));
+        Set<Long> result = new HashSet<>();
+        Deque<Long> stack = new ArrayDeque<>();
+        stack.push(rootId);
+        while (!stack.isEmpty()) {
+            Long id = stack.pop();
+            if (result.add(id)) {
+                childrenByParent.getOrDefault(id, List.of()).forEach(stack::push);
+            }
+        }
+        return result;
+    }
+
+    private boolean matchesTaxonomy(Activity a, Set<Long> categories, Long tagId) {
+        Set<Long> ids = a.getTaxonomies().stream()
+                .map(Taxonomy::getId)
+                .collect(Collectors.toSet());
+        if (categories != null && !categories.isEmpty() && ids.stream().noneMatch(categories::contains)) {
+            return false;
+        }
+        if (tagId != null && !ids.contains(tagId)) {
+            return false;
+        }
+        return true;
+    }
+
+    private Map<Long, List<Schedule>> loadSchedules(List<Activity> activities) {
+        List<Long> ids = activities.stream().map(Activity::getId).toList();
+        return scheduleRepository.findByActivityIdInAndActiveTrue(ids).stream()
+                .collect(Collectors.groupingBy(s -> s.getActivity().getId()));
+    }
+
+    private ActivityListItemResponse toListItem(Activity a, List<Schedule> schedules, Double distanceKm) {
+        return new ActivityListItemResponse(
+                a.getId(),
+                a.getOrganization().getId(),
+                a.getOrganization().getSlug(),
+                a.getOrganization().getName(),
+                a.getTitle(),
+                a.getType(),
+                a.getAddress(),
+                taxonomiesOf(a),
+                primaryCategory(a),
+                new AgeDto(a.getMinAge(), a.isAdultOnly()),
+                new PriceDto(a.getPriceFrom(), "RUB", a.getPriceUnit(), a.isFree()),
+                distanceKm,
+                times(schedules),
+                seatsAvailable(schedules),
+                a.getColor()
+        );
+    }
+
+    private ActivityDetailResponse toDetail(Activity a, List<Schedule> schedules) {
+        return new ActivityDetailResponse(
+                a.getId(),
+                a.getOrganization().getId(),
+                a.getOrganization().getSlug(),
+                a.getOrganization().getName(),
+                a.getTitle(),
+                a.getType(),
+                a.getDescription(),
+                a.getAddress(),
+                a.getLat(),
+                a.getLng(),
+                taxonomiesOf(a),
+                primaryCategory(a),
+                new AgeDto(a.getMinAge(), a.isAdultOnly()),
+                new PriceDto(a.getPriceFrom(), "RUB", a.getPriceUnit(), a.isFree()),
+                a.isHasTrial(),
+                a.isAllowsSingle(),
+                a.isCanComeAlone(),
+                a.getColor(),
+                a.getStatus().name(),
+                times(schedules),
+                seatsAvailable(schedules)
+        );
+    }
+
+    private List<TaxonomyResponse> taxonomiesOf(Activity a) {
+        return a.getTaxonomies().stream()
+                .sorted(Comparator
+                        .comparing((Taxonomy t) -> t.getType() == TaxonomyType.CATEGORY ? 0 : 1)
+                        .thenComparing(t -> t.getSortOrder() == null ? Integer.MAX_VALUE : t.getSortOrder())
+                        .thenComparing(t -> t.getName() == null ? "" : t.getName()))
+                .map(this::toTaxonomyResponse)
+                .toList();
+    }
+
+    private TaxonomyResponse toTaxonomyResponse(Taxonomy t) {
+        return new TaxonomyResponse(
+                t.getId(),
+                t.getName(),
+                t.getSlug(),
+                t.getIcon(),
+                t.getType().name(),
+                t.getParentId(),
+                t.getSortOrder()
+        );
+    }
+
+    private String primaryCategory(Activity a) {
+        return a.getTaxonomies().stream()
+                .filter(t -> t.getType() == TaxonomyType.CATEGORY)
+                .min(Comparator.comparing(t -> t.getSortOrder() == null ? Integer.MAX_VALUE : t.getSortOrder()))
+                .map(Taxonomy::getName)
+                .orElse(null);
+    }
+
+    private List<String> times(List<Schedule> schedules) {
+        return schedules.stream()
+                .map(s -> s.getStartTime().format(TIME))
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    private int seatsAvailable(List<Schedule> schedules) {
+        return schedules.stream()
+                .mapToInt(Schedule::getSeatsAvailable)
+                .min()
+                .orElse(0);
+    }
+
+    private boolean hasSeats(List<Schedule> schedules) {
+        return schedules.stream().anyMatch(s -> s.getSeatsAvailable() > 0);
+    }
+
+    private Double distance(Activity a, ActivityFilter f) {
+        if (f.lat() == null || f.lng() == null || a.getLat() == null || a.getLng() == null) {
+            return null;
+        }
+        return GeoUtils.haversineKm(f.lat(), f.lng(), a.getLat(), a.getLng());
+    }
+
+    private List<ActivityListItemResponse> sort(List<ActivityListItemResponse> items, String sort) {
+        if (sort == null || sort.isBlank()) {
+            return items;
+        }
+        Comparator<ActivityListItemResponse> comparator = switch (sort.toLowerCase()) {
+            case "distance" -> Comparator.comparing(
+                    ActivityListItemResponse::distanceKm,
+                    Comparator.nullsLast(Comparator.naturalOrder()));
+            case "price" -> Comparator.comparing(i ->
+                    i.price().free() ? BigDecimal.ZERO
+                            : (i.price().from() == null ? BigDecimal.valueOf(Long.MAX_VALUE) : i.price().from()));
+            default -> null;
+        };
+        if (comparator == null) {
+            return items;
+        }
+        return items.stream().sorted(comparator).toList();
+    }
+
+    private boolean matchesWhen(List<Schedule> schedules, String when) {
+        if (when == null || when.isBlank() || "any".equalsIgnoreCase(when)) {
+            return true;
+        }
+        LocalDate today = LocalDate.now();
+        return switch (when.toLowerCase()) {
+            case "today" -> schedules.stream().anyMatch(s -> matchesDay(s, today));
+            case "tonight" -> schedules.stream()
+                    .anyMatch(s -> matchesDay(s, today) && s.getStartTime().getHour() >= 18);
+            case "tomorrow" -> schedules.stream().anyMatch(s -> matchesDay(s, today.plusDays(1)));
+            case "weekend" -> schedules.stream().anyMatch(this::matchesWeekend);
+            default -> true;
+        };
+    }
+
+    private boolean matchesDay(Schedule s, LocalDate day) {
+        if (s.getType() == Schedule.Type.ONE_TIME) {
+            return day.equals(s.getDate());
+        }
+        return s.getWeekday() != null && s.getWeekday() == dayIndex(day);
+    }
+
+    private boolean matchesWeekend(Schedule s) {
+        if (s.getType() == Schedule.Type.ONE_TIME) {
+            return s.getDate() != null
+                    && (s.getDate().getDayOfWeek() == DayOfWeek.SATURDAY
+                    || s.getDate().getDayOfWeek() == DayOfWeek.SUNDAY);
+        }
+        return s.getWeekday() != null && (s.getWeekday() == 5 || s.getWeekday() == 6);
+    }
+
+    private int dayIndex(LocalDate day) {
+        return day.getDayOfWeek().getValue() - 1;
+    }
+
+    private Activity.Status parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return Activity.Status.PUBLISHED;
+        }
+        try {
+            return Activity.Status.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid activity status");
+        }
+    }
+
+    private void assertOrganizationOwner(Organization organization, Long userId) {
+        boolean admin = "ADMIN".equalsIgnoreCase(SecurityUtils.currentRole());
+        if (!admin && !organization.getOwner().getId().equals(userId)) {
+            throw new ForbiddenException("Not the owner of this organization");
+        }
+    }
+}

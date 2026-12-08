@@ -1,0 +1,77 @@
+# Приложение Zanatiymore: Deployment + NodePort-сервис
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zanatiymore-app
+  namespace: zanatiymore
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zanatiymore
+  template:
+    metadata:
+      labels:
+        app: zanatiymore
+    spec:
+      containers:
+        - name: app
+          image: zanatiymore:1.0-SNAPSHOT
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: zanatiymore-config
+                  key: DB_URL
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: zanatiymore-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: zanatiymore-secret
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: zanatiymore-secret
+                  key: JWT_SECRET
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zanatiymore
+  namespace: zanatiymore
+spec:
+  type: NodePort
+  selector:
+    app: zanatiymore
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080

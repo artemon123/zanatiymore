@@ -1,0 +1,22 @@
+# Gradle / build
+build/
+.gradle/
+out/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# VCS
+.git/
+.gitignore
+
+# Docs (макет react-фронта и аналитика не нужны в образе)
+docs/
+
+# Прочее
+*.log
+
+# Деплой-файлы не нужны внутри образа (Dockerfile копирует только src/gradle/build)
+deploy/

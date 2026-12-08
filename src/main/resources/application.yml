@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: zanatiymore
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/zanatiymore}
+    username: ${DB_USER:zanatiymore}
+    password: ${DB_PASSWORD:zanatiymore}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+server:
+  port: ${PORT:8080}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:zanatiymore-dev-secret-key-please-change-in-prod-0123456789}
+    access-expiration-seconds: 900
+    refresh-expiration-days: 30
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

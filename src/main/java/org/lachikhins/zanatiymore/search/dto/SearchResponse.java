@@ -1,0 +1,12 @@
+package org.lachikhins.zanatiymore.search.dto;
+
+import org.lachikhins.zanatiymore.activity.dto.ActivityListItemResponse;
+import org.lachikhins.zanatiymore.organization.dto.OrganizationResponse;
+
+import java.util.List;
+
+public record SearchResponse(
+        List<ActivityListItemResponse> activities,
+        List<OrganizationResponse> organizations
+) {
+}

@@ -1,0 +1,11 @@
+package org.lachikhins.zanatiymore.activity.dto;
+
+import java.math.BigDecimal;
+
+public record PriceDto(
+        BigDecimal from,
+        String currency,
+        String unit,
+        boolean free
+) {
+}

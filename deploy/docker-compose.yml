@@ -1,0 +1,46 @@
+# Локальный запуск: приложение + PostgreSQL (2 контейнера)
+# Использование: docker compose -f deploy/docker-compose.yml up -d --build
+
+services:
+  db:
+    image: postgres:16
+    container_name: zanatiymore-db
+    environment:
+      POSTGRES_DB: zanatiymore
+      POSTGRES_USER: zanatiymore
+      POSTGRES_PASSWORD: zanatiymore
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zanatiymore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: zanatiymore-app
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/zanatiymore
+      DB_USER: zanatiymore
+      DB_PASSWORD: zanatiymore
+      JWT_SECRET: zanatiymore-dev-secret-key-please-change-in-prod-0123456789
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+volumes:
+  pgdata:
