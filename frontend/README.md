@@ -10,7 +10,8 @@ React 18 + TypeScript + Vite + React Router, подключён к REST API бэ
 
 - React 18 + TypeScript 5 + Vite 6
 - React Router 6
-- `fetch`-клиент с JWT (access + refresh) и обработкой ошибок
+- Собственный `fetch`-клиент с JWT (access + refresh, автообновление по refresh) и обработкой ошибок
+- **Яндекс.Карты** (JavaScript API 2.1) — карта занятий; балун пина содержит название организации (ссылка на карточку занятия) и вертикальный таймлайн расписания с полоской текущего времени; ключ `VITE_YANDEX_MAPS_API_KEY`
 - `lucide-react` (иконки)
 - nginx для раздачи статики и проксирования `/api`
 
@@ -35,6 +36,14 @@ bash scripts/dev.sh
 ```
 
 Откроется `http://localhost:5173`. Vite проксирует `/api/*` на `http://localhost:8080` (переменная `VITE_DEV_PROXY_TARGET`, см. `vite.config.ts`).
+
+Для карты задайте ключ Яндекс.Карт (JavaScript API 2.1) в `frontend/.env`:
+
+```
+VITE_YANDEX_MAPS_API_KEY=ваш-ключ
+```
+
+Без ключа карта покажет сообщение об ошибке, каталог продолжит работать.
 
 > Бэкенд должен быть поднят отдельно: `docker compose -f deploy/docker-compose.yml up -d --build`.
 
@@ -150,17 +159,19 @@ frontend/
 └── src/
     ├── api/                 # client.ts (fetch + JWT), endpoints.ts, types.ts
     ├── auth/                # AuthContext (состояние аутентификации)
-    ├── components/          # Layout, ActivityCard, состояния
+    ├── components/          # Layout, ActivityCard, ActivityMap, ScheduleClock, State
     ├── pages/               # Home, Activity, Organization, Login, Register, Profile, Favorites, Organizer
-    ├── utils/               # форматирование
+    ├── lib/                 # ymaps.ts (ленивая загрузка API Яндекс.Карт)
+    ├── types/               # ymaps.d.ts (типы Яндекс.Карт)
+    ├── utils/               # format, schedule, mapLinks (генерация ссылок на карты)
     ├── App.tsx              # роутер
     └── styles.css           # стили
 ```
 
 ## Страницы
 
-- `/` — каталог с поиском и фильтрами (категории/подкатегории, возраст, цена, время).
-- `/activities/:id` — карточка занятия, расписание, запись, избранное.
+- `/` — каталог: поиск, дерево категорий/подкатегорий, возраст, цена, день, диапазон времени, «пробное занятие»/«свободные места», сортировка; переключатель «Карта/Список», выбор города (Санкт-Петербург / Москва), геолокация «рядом со мной» с радиусом.
+- `/activities/:id` — карточка занятия: в шапке организация/владелец, ниже раздел «Адреса и график» (адреса занятия и организации + вертикальный таймлайн расписания с полоской текущего времени), запись, избранное.
 - `/organizations/:slug` — публичная страница организации.
 - `/login`, `/register` — вход/регистрация.
 - `/profile` — мои записи и избранное.

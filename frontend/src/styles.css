@@ -110,6 +110,11 @@ main { max-width: 1440px; margin: auto; padding: 28px 32px 60px; }
 .tl-row-times { color: #4b5560; font-weight: 600; }
 .tl-row-seats { margin-left: auto; color: #43896d; font-size: 9px; }
 
+/* popup org link + vertical timeline in balloon */
+.map-popup-org { display: inline-flex; align-items: center; font-size: 10px; font-weight: 800; color: #397e65; text-decoration: none; margin-bottom: 2px; }
+.map-popup-org:hover { color: #2f6b56; text-decoration: underline; }
+.schedule-timeline-popup { margin: 6px 0 10px; max-width: none; }
+
 /* card map actions */
 .place-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; padding-top: 8px; border-top: 1px solid #f0f2f4; }
 .place-action-link { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 700; color: #4a8d72; text-decoration: none; }
@@ -205,7 +210,7 @@ main { max-width: 1440px; margin: auto; padding: 28px 32px 60px; }
 
 /* detail page */
 .detail-page, .org-page, .profile-page { padding: 8px 0; }
-.detail-card { display: flex; gap: 20px; background: #fff; border: 1px solid #e9ebef; border-radius: 12px; padding: 24px; }
+.detail-card { background: #fff; border: 1px solid #e9ebef; border-radius: 12px; padding: 24px; }
 .detail-color { width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 30px; flex-shrink: 0; }
 .detail-main { flex: 1; min-width: 0; }
 .detail-top { display: flex; justify-content: space-between; align-items: center; }
@@ -227,8 +232,80 @@ main { max-width: 1440px; margin: auto; padding: 28px 32px 60px; }
 .schedule-desc { font-size: 11px; color: #8a9199; flex: 1; }
 .schedule-seats { font-size: 11px; color: #43896d; }
 
+/* vertical schedule timeline (карточка занятия) */
+.schedule-timeline {
+  position: relative;
+  height: 440px;
+  margin: 4px 0 6px;
+  padding-left: 54px;
+  border: 1px solid #eef0f2;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fafbfc 0%, #fff 100%);
+  overflow: hidden;
+  max-width: 640px;
+}
+/* вертикальная ось-линейка */
+.schedule-timeline::before {
+  content: '';
+  position: absolute;
+  left: 53px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #d7dee5;
+}
+.timeline-hour { position: absolute; left: 0; right: 0; height: 0; }
+.timeline-hour-label {
+  position: absolute; left: 8px; top: -6px; width: 40px; text-align: right;
+  font-size: 9px; font-weight: 700; color: #9aa1a9;
+}
+.timeline-hour-line {
+  position: absolute; left: 54px; right: 0; top: 0; height: 1px; background: #eef0f2;
+}
+.timeline-slot {
+  position: absolute; left: 62px; right: 8px; min-height: 22px;
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid #dbe9e2; background: #f0f7f3; border-radius: 7px;
+  padding: 0 8px; text-align: left; overflow: hidden; white-space: nowrap;
+  color: #34775f; font-size: 10px;
+}
+.timeline-slot:hover { background: #e6f2ec; border-color: #a9cdbc; }
+.timeline-slot:disabled { cursor: default; }
+.timeline-slot-today { background: #e4f2ec; border-color: #b6d8c8; }
+.timeline-slot-time { font-weight: 800; }
+.timeline-slot-day { color: #4a8d72; font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
+.timeline-slot-seats { margin-left: auto; color: #43896d; font-size: 9px; font-weight: 700; flex-shrink: 0; }
+.timeline-slot-seats.no-seats { color: #9aa1a9; }
+.timeline-now { position: absolute; left: 0; right: 0; height: 0; z-index: 3; }
+.timeline-now-line { position: absolute; left: 54px; right: 0; top: 0; height: 2px; background: #e0533d; }
+.timeline-now-dot { position: absolute; left: 50px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e0533d; border: 2px solid #fff; }
+.timeline-now-label {
+  position: absolute; left: 4px; top: -7px; width: 40px; text-align: right;
+  font-size: 9px; font-weight: 800; color: #e0533d;
+}
+.timeline-legend { display: flex; gap: 14px; font-size: 10px; color: #8a9199; flex-wrap: wrap; }
+.timeline-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.timeline-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
 .booking-actions { display: flex; gap: 10px; margin: 18px 0; }
 .booking-message { padding: 10px 12px; border-radius: 8px; background: #edf5f1; color: #34775f; font-size: 12px; }
+
+/* detail: организация в шапке карточки + адреса/график */
+.detail-org-head { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid #eef0f2; margin-bottom: 18px; }
+.detail-org-info { min-width: 0; flex: 1; }
+.detail-org-eyebrow { display: block; font-size: 9px; letter-spacing: 1.2px; color: #969da6; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; }
+.detail-org-name { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; color: #20242b; text-decoration: none; }
+.detail-org-name:hover { color: #397e65; }
+.detail-activity h1 { font-size: 22px; letter-spacing: -0.5px; margin: 8px 0 10px; }
+.detail-section { margin-top: 6px; }
+.detail-section-title { font-size: 15px; margin: 18px 0 12px; }
+.detail-addresses { display: grid; gap: 10px; }
+.address-item { display: flex; gap: 9px; background: #fafbfc; border: 1px solid #eef0f2; border-radius: 9px; padding: 12px 14px; }
+.address-item > svg { color: #438c70; flex-shrink: 0; margin-top: 2px; }
+.address-body { min-width: 0; flex: 1; }
+.address-label { display: block; font-size: 9px; color: #8a9199; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 3px; }
+.address-text { font-size: 12px; color: #4b5560; font-weight: 600; }
+.address-item .place-actions { width: 100%; }
 
 /* org page */
 .org-header { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }

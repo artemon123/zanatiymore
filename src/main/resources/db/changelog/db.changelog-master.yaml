@@ -20,3 +20,9 @@ databaseChangeLog:
   - include:
       file: 007-seed-komendantsky.sql
       relativeToChangelogFile: true
+  - include:
+      file: 008-seed-consecutive-schedules.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 009-seed-full-day-schedules.sql
+      relativeToChangelogFile: true

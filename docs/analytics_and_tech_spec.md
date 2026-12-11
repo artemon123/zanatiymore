@@ -142,8 +142,8 @@ MVP монетизацию не вводит: бесплатно для орга
 
 - **User** — пользователь (посетитель/организатор/админ).
 - **Organization** — организация (секция, клуб, студия, команда, ИП/самозанятый). Владелец — User.
-- **Category** — категория (Творчество, Спорт, Клубы, Танцы, Музыка, Образование).
-- **Activity** — публичная карточка занятия (предложение): «Гончарная мастерская „Круг“», «Любительский хоккей» и т.д. Принадлежит Organization, относится к Category.
+- **Taxonomy** — единая сущность для категорий и тегов (`type` = `CATEGORY` | `TAG`, иерархия через `parent_id`). Категории верхнего уровня: Творчество, Спорт, Клубы, Танцы, Музыка, Образование + подкатегории (керамика, хоккей и т.д.) и теги (для новичков, пробное занятие и т.д.).
+- **Activity** — публичная карточка занятия (предложение): «Гончарная мастерская „Круг“», «Любительский хоккей» и т.д. Принадлежит Organization, связана с Taxonomies (ManyToMany).
 - **Schedule** — слот расписания: регулярный (день недели + время) или разовый (дата + время), количество мест.
 - **Booking** — заявка/запись пользователя на Activity/Schedule.
 - **Favorite** — избранное пользователя.
@@ -189,14 +189,20 @@ MVP монетизацию не вводит: бесплатно для орга
 }
 ```
 
-### 6.2. Категории
+### 6.2. Категории и теги (таксономия)
+
+Категории и теги объединены в единую сущность `Taxonomy` (`type` = `CATEGORY` | `TAG`), иерархия через `parentId`.
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| GET | `/categories` | public | Список категорий |
+| GET | `/categories` | public | Список категорий (таксономии с `type=CATEGORY`) |
+| GET | `/taxonomies` | public | Список таксономий (фильтры `type`, `parentId`) |
+| POST | `/taxonomies` | ADMIN | Создать категорию/тег |
+| PATCH | `/taxonomies/{id}` | ADMIN | Изменить категорию/тег |
+| DELETE | `/taxonomies/{id}` | ADMIN | Удалить категорию/тег |
 
 ```json
-[ { "id": 1, "name": "Творчество", "icon": "🎨" } ]
+[ { "id": 1, "name": "Творчество", "slug": "tvorchestvo", "icon": "🎨", "type": "CATEGORY", "parentId": null, "sortOrder": 10 } ]
 ```
 
 ### 6.3. Занятия (Activity)
@@ -212,10 +218,16 @@ MVP монетизацию не вводит: бесплатно для орга
 Параметры `GET /activities`:
 
 ```
-categoryId, q, age=any|adults|kids, priceMin, priceMax, freeOnly,
-hasTrial, allowsSingle, hasSeats, when=today|tonight|tomorrow|weekend|any,
-lat, lng, radiusKm, sort=distance|price|rating, page, size
+categoryIds (список, повторяемый), tagId, q, city, age=any|adults|kids,
+priceMin, priceMax, freeOnly, hasTrial, allowsSingle, hasSeats,
+when=today|tonight|tomorrow|weekend|any, timeFrom, timeTo,
+lat, lng, radiusKm, sort=distance|price, page, size
 ```
+
+- `categoryIds` — список ID категорий/подкатегорий (фильтрация учитывает дочерние категории).
+- `sort` — `distance` (требует `lat`/`lng`) или `price`.
+- `hasSeats` — только занятия с хотя бы одним свободным местом.
+- `when` / `timeFrom`/`timeTo` — фильтрация по расписанию (регулярные и разовые слоты).
 
 Пример `GET /activities` → `200`:
 
@@ -226,21 +238,32 @@ lat, lng, radiusKm, sort=distance|price|rating, page, size
       "id": 1,
       "organizationId": 10,
       "organizationSlug": "krug",
-      "categoryId": 1,
+      "organizationName": "Гончарная мастерская «Круг»",
       "title": "Гончарная мастерская «Круг»",
       "type": "Гончарное дело",
       "address": "ул. Марата, 22",
+      "city": "Санкт-Петербург",
+      "lat": 59.9386,
+      "lng": 30.3141,
+      "taxonomies": [
+        { "id": 1, "name": "Творчество", "slug": "tvorchestvo", "icon": "🎨", "type": "CATEGORY", "parentId": null, "sortOrder": 10 }
+      ],
+      "primaryCategory": "Творчество",
       "age": { "minAge": 8, "adultOnly": false },
-      "price": { "from": 1200, "currency": "RUB", "unit": "ЗА_ЗАНЯТИЕ", "free": false },
+      "price": { "from": 1200, "currency": "RUB", "unit": "занятие", "free": false },
       "distanceKm": 0.65,
       "times": ["10:00", "13:30", "18:00"],
+      "schedule": [
+        { "id": 3, "type": "RECURRING", "weekday": 1, "date": null, "startTime": "18:00", "endTime": "19:30", "seatsTotal": 8, "seatsAvailable": 3 }
+      ],
       "seatsAvailable": 3,
       "color": "#d97745"
     }
   ],
   "page": 0,
   "size": 20,
-  "total": 24
+  "total": 24,
+  "totalPages": 2
 }
 ```
 
@@ -248,7 +271,8 @@ lat, lng, radiusKm, sort=distance|price|rating, page, size
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| GET | `/organizations` | public | Список организаций |
+| GET | `/organizations` | public | Список организаций (пагинация) |
+| GET | `/organizations/mine` | auth | Организации текущего пользователя |
 | GET | `/organizations/{slug}` | public | Публичная SEO-страница |
 | GET | `/organizations/{slug}/activities` | public | Занятия организации |
 | POST | `/organizations` | ORGANIZER | Создание организации |
@@ -321,13 +345,14 @@ lat, lng, radiusKm, sort=distance|price|rating, page, size
 
 ### 7.1. Стек
 
-- **Java 21**, **Spring Boot 3.3.x**, **Gradle** (проект уже Gradle-проект `org.lachikhins`).
+- **Java 17**, **Spring Boot 3.3.5**, **Gradle** (проект `org.lachikhins`, версия `1.0-SNAPSHOT`).
 - Spring Web (REST), Spring Data JPA, Spring Security, Spring Validation, Spring Boot Actuator.
-- **PostgreSQL 16**.
-- **Liquibase** (миграции схемы).
-- JWT-библиотека (например, `jjwt`) + BCrypt для паролей.
-- `springdoc-openapi` (Swagger UI) для документации API.
-- Lombok, MapStruct (DTO-маппинг), Testcontainers для интеграционных тестов.
+- **PostgreSQL** (совместимость с 16).
+- **Liquibase** (миграции схемы: `src/main/resources/db/changelog/db.changelog-master.yaml`).
+- `jjwt` 0.12.6 (JWT) + BCrypt для паролей.
+- `springdoc-openapi` 2.6.0 (Swagger UI) для документации API.
+- Lombok (бойлерплейт). DTO-маппинг выполняется вручную в сервисах (MapStruct не используется).
+- Тесты: `spring-boot-starter-test` + `spring-security-test` (JUnit 5).
 
 ### 7.2. Архитектура и аутентификация (монолит)
 
@@ -345,15 +370,16 @@ org.lachikhins.zanatiymore
 ├── config         // Security, OpenAPI, CORS
 ├── auth           // регистрация, логин, токены
 ├── user
-├── category
+├── taxonomy       // категории и теги (единая таблица taxonomies)
 ├── organization
 ├── activity
 ├── schedule
 ├── booking
 ├── favorite
 ├── search
-├── common         // ошибки, пагинация, базовые сущности
-└── db.changelog   // Liquibase changesets (в resources)
+├── security       // JwtAuthenticationFilter, SecurityUtils, principal
+├── common         // ошибки, пагинация, утилиты (GeoUtils, SlugUtils)
+└── db/changelog   // Liquibase changesets (в resources)
 ```
 
 ---
@@ -362,20 +388,23 @@ org.lachikhins.zanatiymore
 
 ### 8.1. Стек
 
-- **React 18 + TypeScript 5 + Vite 6** (существующий макет `docs/activity-finder-react` — взять как референс).
-- React Router, TanStack Query (React Query) для данных, Axios/fetch.
-- `lucide-react` (иконки), CSS (переиспользовать `styles.css` как базу).
-- Хранение токенов: access в памяти, refresh в httpOnly cookie (рекомендуется) или `localStorage` (для MVP допустимо) — решается на этапе FE-2.
+- **React 18 + TypeScript 5 + Vite 6** (референс-макет — `docs/activity-finder-react`).
+- **React Router 6** (маршрутизация).
+- Собственный `fetch`-клиент (`frontend/src/api/client.ts`) с JWT (access + refresh) и автообновлением access по refresh; TanStack Query/Axios не используются.
+- **Яндекс.Карты** (JavaScript API 2.1) для карты; ключ задаётся переменной `VITE_YANDEX_MAPS_API_KEY` на этапе сборки.
+- `lucide-react` (иконки), CSS (`frontend/src/styles.css`).
+- Хранение токенов: access и refresh в `localStorage` (MVP-допущение).
 
-### 8.2. Страницы
+### 8.2. Страницы (маршруты SPA)
 
-1. Главная — каталог + карта + фильтры (порт существующего макета).
-2. Карточка занятия.
-3. Публичная страница организации (SEO).
-4. Вход/регистрация.
-5. Кабинет организатора (организация, занятия, расписание, заявки).
-6. Профиль посетителя (записи, избранное).
-7. Оферта.
+- `/` — главная: каталог + Яндекс.Карта + фильтры (дерево категорий/подкатегорий, возраст, цена, день, диапазон времени, пробное занятие, свободные места, сортировка), выбор города (Санкт-Петербург / Москва), геолокация «рядом со мной» с радиусом.
+- `/activities/:id` — карточка занятия (описание, цена, возраст, расписание, запись, избранное).
+- `/organizations/:slug` — публичная SEO-страница организации.
+- `/login`, `/register` — вход/регистрация.
+- `/profile` — личный кабинет посетителя (записи, избранное, профиль).
+- `/favorites` — избранное.
+- `/organizer` — кабинет организатора (организации, занятия, расписание, заявки).
+- Оферта — отдельная страница (текст готовится с юристом).
 
 ### 8.3. SEO (важно для канала привлечения)
 
@@ -392,9 +421,9 @@ org.lachikhins.zanatiymore
 - **BE-1. Инициализация.** Gradle + Spring Boot, Docker Compose (PostgreSQL), Liquibase master-чанджлог, профили `dev/prod`, Actuator/health.
 - **BE-2. Аутентификация.** Регистрация, вход, refresh, logout, JWT + refresh в БД (хэш), BCrypt, роли, `SecurityFilterChain`.
 - **BE-3. Пользователи.** `GET/PATCH /users/me`, DTO, валидация.
-- **BE-4. Категории.** Таблица + seed-миграция, `GET /categories`.
+- **BE-4. Категории/таксономия.** Таблица `taxonomies` (категории + теги) + seed-миграция, `GET /categories`, `GET /taxonomies`.
 - **BE-5. Организации.** CRUD, slug (уникальный, генерация), SEO-поля, проверка владельца.
-- **BE-6. Занятия.** CRUD, связь с организацией/категорией, статус публикации, фильтры/пагинация.
+- **BE-6. Занятия.** CRUD, связь с организацией/таксономиями (ManyToMany), статус публикации, фильтры/пагинация.
 - **BE-7. Расписание.** CRUD слотов (регулярные + разовые), пересчёт свободных мест.
 - **BE-8. Бронирования.** Создание заявки, мои записи, отмена, смена статуса организатором, защита от превышения мест.
 - **BE-9. Избранное.** Добавление/удаление/список.
@@ -440,10 +469,14 @@ refresh_tokens(
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
-categories(
+taxonomies(
   id BIGSERIAL PRIMARY KEY,
-  name VARCHAR(100) UNIQUE NOT NULL,
-  icon VARCHAR(16)
+  name VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) UNIQUE NOT NULL,
+  icon VARCHAR(16),
+  type VARCHAR(16) NOT NULL,             -- CATEGORY | TAG
+  parent_id BIGINT REFERENCES taxonomies(id),
+  sort_order INT
 );
 
 organizations(
@@ -469,11 +502,11 @@ organizations(
 activities(
   id BIGSERIAL PRIMARY KEY,
   organization_id BIGINT NOT NULL REFERENCES organizations(id),
-  category_id BIGINT NOT NULL REFERENCES categories(id),
   title VARCHAR(255) NOT NULL,
   type VARCHAR(150),
   description TEXT,
   address VARCHAR(255),
+  city VARCHAR(100),
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
   min_age INT,
@@ -488,6 +521,12 @@ activities(
   status VARCHAR(32) DEFAULT 'PUBLISHED',  -- DRAFT | PUBLISHED | ARCHIVED
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+activity_taxonomies(
+  activity_id BIGINT NOT NULL REFERENCES activities(id),
+  taxonomy_id BIGINT NOT NULL REFERENCES taxonomies(id),
+  PRIMARY KEY (activity_id, taxonomy_id)
 );
 
 schedules(
@@ -522,7 +561,7 @@ favorites(
 );
 ```
 
-Индексы: `activities(organization_id)`, `activities(category_id)`, `activities(status)`, `schedules(activity_id)`, `bookings(user_id)`, `bookings(activity_id)`, `bookings(status)`.
+Индексы: `activities(organization_id)`, `activities(status)`, `activity_taxonomies(taxonomy_id)`, `taxonomies(type)`, `taxonomies(parent_id)`, `schedules(activity_id)`, `bookings(user_id)`, `bookings(activity_id)`, `bookings(status)`, `refresh_tokens(token_hash)`.
 
 ---
 
@@ -545,3 +584,41 @@ favorites(
 5. **Отзывы/рейтинги:** входят в MVP или позже?
 6. **Уведомления:** email/SMS/Telegram-уведомления о заявках — в MVP?
 7. **Договор оферты:** текст готовим мы (нужен шаблон) или ждём от юриста?
+
+---
+
+## 13. Текущее состояние реализации (факт)
+
+Документ выше — целевая постановка. Ниже зафиксировано, что уже реализовано в коде.
+
+### 13.1. Бэкенд (Spring Boot, монолит)
+
+- Модули: `auth`, `user`, `taxonomy`, `organization`, `activity`, `schedule`, `booking`, `favorite`, `search`, `security`, `common`, `config`.
+- Аутентификация: JWT (access ~15 мин) + refresh-токен (в БД, ротация/отзыв), BCrypt, роли `USER`/`ORGANIZER`/`ADMIN`.
+- Все эндпоинты из раздела 6 реализованы; доступы через `@PreAuthorize`, проверка владельца организации/занятия по `ownerId`.
+- Swagger UI: `/swagger-ui.html`, OpenAPI-описание `Zanatiymore API`.
+
+### 13.2. Фронтенд (React SPA)
+
+- Реализованы страницы из раздела 8.2 (кроме отдельной страницы оферты).
+- Карта — Яндекс.Карты (JavaScript API 2.1), ключ `VITE_YANDEX_MAPS_API_KEY`.
+- Компоненты: `ActivityMap` (пины, цена, название организации-ссылка и вертикальный таймлайн расписания с полоской текущего времени в балуне, круг радиуса), `ScheduleClock` (круговой выбор диапазона времени), `ScheduleTimeline` (вертикальный таймлайн расписания на карточке занятия).
+- Карточка занятия: в шапке организация/владелец, ниже раздел «Адреса и график» (адреса занятия и организации + вертикальный таймлайн с полоской текущего времени).
+
+### 13.3. Демо-данные (Liquibase)
+
+Чаджлоги в `src/main/resources/db/changelog/` (см. `db.changelog-master.yaml`):
+
+| Файл | Содержимое |
+|---|---|
+| `001-schema.sql` | Схема БД (users, refresh_tokens, taxonomies, organizations, activities, activity_taxonomies, schedules, bookings, favorites) |
+| `002-seed-taxonomies.sql` | Категории (6 верхнего уровня + подкатегории) и теги |
+| `003-seed-demo-data.sql` | Демо: пользователи, организации и занятия (Москва) |
+| `004-seed-spb-demo-data.sql` | Демо-занятия Санкт-Петербурга |
+| `005-city-and-primorsky.sql` | Колонка `city`, организации и занятия Приморского района СПб |
+| `006-seed-spb-300.sql` | ~300 сгенерированных занятий по СПб |
+| `007-seed-komendantsky.sql` | Занятия рядом с м. Комендантский проспект |
+| `008-seed-consecutive-schedules.sql` | Занятие «Лепка и роспись» с расписанием «одно за другим» (8 слотов подряд) для наглядного таймлайна |
+| `009-seed-full-day-schedules.sql` | Расписания «на весь день» (почасовые слоты подряд, утро → вечер) для 4 занятий |
+
+Демо-аккаунты (пароль `demo123`): `demo@zanatiymore.ru` (ORGANIZER), `user@zanatiymore.ru` (USER). Города: Москва, Санкт-Петербург.

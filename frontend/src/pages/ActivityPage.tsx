@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { MapPin, Users, Clock3, Heart } from 'lucide-react'
-import { activitiesApi, bookingsApi, favoritesApi } from '../api/endpoints'
-import type { ActivityDetail, ScheduleResponse } from '../api/types'
+import { MapPin, Users, Clock3, Heart, CheckCircle2, ExternalLink, Navigation } from 'lucide-react'
+import { activitiesApi, bookingsApi, favoritesApi, organizationsApi } from '../api/endpoints'
+import type { ActivityDetail, OrganizationResponse, ScheduleResponse } from '../api/types'
 import { ErrorBox, Spinner } from '../components/State'
-import { categoryColor, categoryIcon, formatAge, formatPrice } from '../utils/format'
+import ScheduleTimeline from '../components/ScheduleTimeline'
+import { categoryIcon, formatAge, formatPrice } from '../utils/format'
+import { yandexMapsPointUrl, yandexNaviRouteUrl } from '../utils/mapLinks'
 import { useAuth } from '../auth/AuthContext'
 
 export default function ActivityPage() {
   const { id } = useParams()
   const { user } = useAuth()
   const [activity, setActivity] = useState<ActivityDetail | null>(null)
+  const [org, setOrg] = useState<OrganizationResponse | null>(null)
   const [schedules, setSchedules] = useState<ScheduleResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -22,7 +25,10 @@ export default function ActivityPage() {
     setLoading(true)
     activitiesApi
       .get(Number(id))
-      .then(setActivity)
+      .then((a) => {
+        setActivity(a)
+        return organizationsApi.get(a.organizationSlug).then(setOrg).catch(() => {})
+      })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false))
     activitiesApi.schedule(Number(id)).then(setSchedules).catch(() => {})
@@ -63,32 +69,45 @@ export default function ActivityPage() {
   if (error) return <ErrorBox text={error} />
   if (!activity) return <ErrorBox text="Занятие не найдено" />
 
-  const org = {
-    slug: activity.organizationSlug,
-    name: activity.organizationName,
+  const orgName = org?.name ?? activity.organizationName
+  const orgInitial = (orgName || '?').slice(0, 1).toUpperCase()
+
+  const addresses: { label: string; address: string | null; lat: number | null; lng: number | null }[] = [
+    { label: 'Адрес занятия', address: activity.address, lat: activity.lat, lng: activity.lng },
+  ]
+  if (org && org.address && org.address !== activity.address) {
+    addresses.push({ label: 'Адрес организации', address: org.address, lat: org.lat, lng: org.lng })
   }
 
   return (
     <div className="detail-page">
       <div className="detail-card">
-        <div className="detail-color" style={{ background: categoryColor(activity.color) }}>
-          {categoryIcon(activity)}
-        </div>
-        <div className="detail-main">
-          <div className="detail-top">
-            <span className="detail-type">{activity.type || activity.primaryCategory || 'Занятие'}</span>
-            <button className="heart" onClick={toggleFavorite}>
-              <Heart size={18} fill={favorited ? '#397e65' : 'none'} color={favorited ? '#397e65' : '#aab0b7'} />
-            </button>
+        {/* Шапка: организация / владелец занятия */}
+        <header className="detail-org-head">
+          <div className="org-logo">{orgInitial}</div>
+          <div className="detail-org-info">
+            <span className="detail-org-eyebrow">Организация</span>
+            <Link to={`/organizations/${activity.organizationSlug}`} className="detail-org-name">
+              {orgName}
+              {org?.verified && <CheckCircle2 size={16} color="#4d9b7c" />}
+            </Link>
+            {org?.type && <div className="org-type">{org.type}</div>}
+            <Link to={`/organizations/${activity.organizationSlug}`} className="org-link">
+              Страница организации →
+            </Link>
           </div>
+          <button className="heart" onClick={toggleFavorite} aria-label="В избранное">
+            <Heart size={18} fill={favorited ? '#397e65' : 'none'} color={favorited ? '#397e65' : '#aab0b7'} />
+          </button>
+        </header>
+
+        {/* Занятие */}
+        <div className="detail-activity">
+          <span className="detail-type">
+            {categoryIcon(activity)} {activity.type || activity.primaryCategory || 'Занятие'}
+          </span>
           <h1>{activity.title}</h1>
           <div className="detail-meta">
-            {activity.address && (
-              <span>
-                <MapPin size={14} />
-                {activity.address}
-              </span>
-            )}
             <span>
               <Users size={14} />
               {formatAge(activity)}
@@ -96,7 +115,6 @@ export default function ActivityPage() {
           </div>
           <div className="detail-price">{formatPrice(activity.price)}</div>
           {activity.description && <p className="detail-desc">{activity.description}</p>}
-
           <div className="detail-tags">
             {activity.taxonomies.map((t) => (
               <span key={t.id} className="tag">
@@ -104,53 +122,76 @@ export default function ActivityPage() {
               </span>
             ))}
           </div>
+        </div>
 
-          <Link to={`/organizations/${org.slug}`} className="org-link">
-            {org.name} →
-          </Link>
+        {/* Раздел: адреса и график */}
+        <section className="detail-section">
+          <h2 className="detail-section-title">Адреса и график</h2>
+          <div className="detail-addresses">
+            {addresses.map((a) => (
+              <div className="address-item" key={a.label}>
+                <MapPin size={14} />
+                <div className="address-body">
+                  <span className="address-label">{a.label}</span>
+                  <span className="address-text">{a.address || 'Адрес уточняется'}</span>
+                  {a.lat != null && a.lng != null && (
+                    <div className="place-actions">
+                      <a
+                        href={yandexMapsPointUrl(a.lat, a.lng)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="place-action-link"
+                      >
+                        <ExternalLink size={13} /> Открыть в Яндекс.Картах
+                      </a>
+                      <a href={yandexNaviRouteUrl(a.lat, a.lng)} className="place-action-link">
+                        <Navigation size={13} /> Маршрут в Навигаторе
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
 
-          {schedules.length > 0 && (
+          {schedules.length > 0 ? (
             <div className="schedule-block">
               <h3>
                 <Clock3 size={15} /> Расписание
               </h3>
-              <div className="schedule-list">
-                {schedules.map((s) => (
-                  <div key={s.id} className="schedule-row">
-                    <div className="schedule-time">
-                      {s.startTime}–{s.endTime}
-                    </div>
-                    <div className="schedule-desc">
-                      {s.type === 'ONE_TIME' ? (s.date ?? '') : 'Еженедельно'}
-                    </div>
-                    <div className="schedule-seats">
-                      {s.seatsAvailable > 0 ? `${s.seatsAvailable} мест` : 'Нет мест'}
-                    </div>
-                    <button
-                      className="btn-primary"
-                      disabled={!user || s.seatsAvailable <= 0}
-                      onClick={() => book(s.id)}
-                    >
-                      Записаться
-                    </button>
-                  </div>
-                ))}
+              <ScheduleTimeline
+                schedules={schedules}
+                canBook={!!user}
+                onBook={(scheduleId) => book(scheduleId)}
+              />
+              <div className="timeline-legend">
+                <span>
+                  <i style={{ background: '#f0f7f3', border: '1px solid #b6d8c8' }} /> занятие
+                </span>
+                <span>
+                  <i style={{ background: '#e4f2ec', border: '1px solid #b6d8c8' }} /> сегодня
+                </span>
+                <span>
+                  <i style={{ background: '#e0533d' }} /> текущее время
+                </span>
               </div>
             </div>
+          ) : (
+            <p className="tl-empty">Расписание уточняется</p>
           )}
+        </section>
 
-          <div className="booking-actions">
-            <button className="btn-primary" disabled={!user} onClick={() => book()}>
-              Оставить заявку
-            </button>
-            {!user && (
-              <Link to="/login" className="btn-secondary">
-                Войти, чтобы записаться
-              </Link>
-            )}
-          </div>
-          {bookingMessage && <div className="booking-message">{bookingMessage}</div>}
+        <div className="booking-actions">
+          <button className="btn-primary" disabled={!user} onClick={() => book()}>
+            Оставить заявку
+          </button>
+          {!user && (
+            <Link to="/login" className="btn-secondary">
+              Войти, чтобы записаться
+            </Link>
+          )}
         </div>
+        {bookingMessage && <div className="booking-message">{bookingMessage}</div>}
       </div>
     </div>
   )
