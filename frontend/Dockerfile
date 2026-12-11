@@ -14,6 +14,10 @@ RUN npm ci
 # Исходники
 COPY . .
 
+# Ключ Яндекс.Карт запекается в бандл на этапе сборки
+ARG VITE_YANDEX_MAPS_API_KEY
+ENV VITE_YANDEX_MAPS_API_KEY=$VITE_YANDEX_MAPS_API_KEY
+
 # Сборка продакшен-бандла в /app/dist
 RUN npm run build
 

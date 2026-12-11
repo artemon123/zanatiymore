@@ -49,12 +49,12 @@ public class ActivityService {
             return PageResponse.of(List.of(), f.page(), f.size(), 0);
         }
 
-        List<Activity> taxonomyFiltered = filterByTaxonomy(activities, f.categoryId(), f.tagId());
+        List<Activity> taxonomyFiltered = filterByTaxonomy(activities, f.categoryIds(), f.tagId());
         Map<Long, List<Schedule>> schedules = loadSchedules(taxonomyFiltered);
 
         List<ActivityListItemResponse> items = taxonomyFiltered.stream()
                 .filter(a -> !f.hasSeats() || hasSeats(schedules.getOrDefault(a.getId(), List.of())))
-                .filter(a -> matchesWhen(schedules.getOrDefault(a.getId(), List.of()), f.when()))
+                .filter(a -> matchesSchedule(schedules.getOrDefault(a.getId(), List.of()), f.when(), f.timeFrom(), f.timeTo()))
                 .map(a -> toListItem(a, schedules.getOrDefault(a.getId(), List.of()), distance(a, f)))
                 .filter(item -> f.radiusKm() == null || item.distanceKm() == null || item.distanceKm() <= f.radiusKm())
                 .toList();
@@ -68,11 +68,12 @@ public class ActivityService {
         return PageResponse.of(page, f.page(), f.size(), total);
     }
 
-    public List<Activity> filterByTaxonomy(List<Activity> activities, Long categoryId, Long tagId) {
-        if (categoryId == null && tagId == null) {
+    public List<Activity> filterByTaxonomy(List<Activity> activities, List<Long> categoryIds, Long tagId) {
+        boolean noCategories = categoryIds == null || categoryIds.isEmpty();
+        if (noCategories && tagId == null) {
             return activities;
         }
-        Set<Long> categories = categoryId == null ? null : collectDescendantIds(categoryId);
+        Set<Long> categories = noCategories ? null : collectDescendantIds(categoryIds);
         return activities.stream()
                 .filter(a -> matchesTaxonomy(a, categories, tagId))
                 .toList();
@@ -99,6 +100,7 @@ public class ActivityService {
         activity.setType(req.type());
         activity.setDescription(req.description());
         activity.setAddress(req.address());
+        activity.setCity(req.city());
         activity.setLat(req.lat());
         activity.setLng(req.lng());
         activity.setMinAge(req.minAge());
@@ -129,6 +131,7 @@ public class ActivityService {
         if (req.type() != null) activity.setType(req.type());
         if (req.description() != null) activity.setDescription(req.description());
         if (req.address() != null) activity.setAddress(req.address());
+        if (req.city() != null) activity.setCity(req.city());
         if (req.lat() != null) activity.setLat(req.lat());
         if (req.lng() != null) activity.setLng(req.lng());
         if (req.minAge() != null) activity.setMinAge(req.minAge());
@@ -191,7 +194,7 @@ public class ActivityService {
         return new HashSet<>(found);
     }
 
-    private Set<Long> collectDescendantIds(Long rootId) {
+    private Set<Long> collectDescendantIds(List<Long> rootIds) {
         List<Taxonomy> all = taxonomyRepository.findAll();
         Map<Long, List<Long>> childrenByParent = all.stream()
                 .filter(t -> t.getParentId() != null)
@@ -199,8 +202,7 @@ public class ActivityService {
                         Taxonomy::getParentId,
                         Collectors.mapping(Taxonomy::getId, Collectors.toList())));
         Set<Long> result = new HashSet<>();
-        Deque<Long> stack = new ArrayDeque<>();
-        stack.push(rootId);
+        Deque<Long> stack = new ArrayDeque<>(rootIds);
         while (!stack.isEmpty()) {
             Long id = stack.pop();
             if (result.add(id)) {
@@ -238,12 +240,16 @@ public class ActivityService {
                 a.getTitle(),
                 a.getType(),
                 a.getAddress(),
+                a.getCity(),
+                a.getLat(),
+                a.getLng(),
                 taxonomiesOf(a),
                 primaryCategory(a),
                 new AgeDto(a.getMinAge(), a.isAdultOnly()),
                 new PriceDto(a.getPriceFrom(), "RUB", a.getPriceUnit(), a.isFree()),
                 distanceKm,
                 times(schedules),
+                scheduleSlots(schedules),
                 seatsAvailable(schedules),
                 a.getColor()
         );
@@ -259,6 +265,7 @@ public class ActivityService {
                 a.getType(),
                 a.getDescription(),
                 a.getAddress(),
+                a.getCity(),
                 a.getLat(),
                 a.getLng(),
                 taxonomiesOf(a),
@@ -313,6 +320,24 @@ public class ActivityService {
                 .toList();
     }
 
+    private List<ScheduleSlotResponse> scheduleSlots(List<Schedule> schedules) {
+        return schedules.stream()
+                .sorted(Comparator
+                        .comparing((Schedule s) -> s.getWeekday() == null ? Integer.MAX_VALUE : s.getWeekday())
+                        .thenComparing(Schedule::getStartTime))
+                .map(s -> new ScheduleSlotResponse(
+                        s.getId(),
+                        s.getType().name(),
+                        s.getWeekday(),
+                        s.getDate() == null ? null : s.getDate().toString(),
+                        s.getStartTime().format(TIME),
+                        s.getEndTime().format(TIME),
+                        s.getSeatsTotal(),
+                        s.getSeatsAvailable()
+                ))
+                .toList();
+    }
+
     private int seatsAvailable(List<Schedule> schedules) {
         return schedules.stream()
                 .mapToInt(Schedule::getSeatsAvailable)
@@ -350,19 +375,44 @@ public class ActivityService {
         return items.stream().sorted(comparator).toList();
     }
 
-    private boolean matchesWhen(List<Schedule> schedules, String when) {
-        if (when == null || when.isBlank() || "any".equalsIgnoreCase(when)) {
+    private boolean matchesSchedule(List<Schedule> schedules, String when, String timeFrom, String timeTo) {
+        boolean dayFilter = when != null && !when.isBlank() && !"any".equalsIgnoreCase(when);
+        boolean timeFilter = timeFrom != null && !timeFrom.isBlank() && timeTo != null && !timeTo.isBlank();
+        if (!dayFilter && !timeFilter) {
             return true;
         }
+        return schedules.stream().anyMatch(s -> {
+            if (dayFilter && !matchesDayFilter(s, when)) return false;
+            if (timeFilter && !overlapsTime(s, timeFrom, timeTo)) return false;
+            return true;
+        });
+    }
+
+    private boolean matchesDayFilter(Schedule s, String when) {
         LocalDate today = LocalDate.now();
         return switch (when.toLowerCase()) {
-            case "today" -> schedules.stream().anyMatch(s -> matchesDay(s, today));
-            case "tonight" -> schedules.stream()
-                    .anyMatch(s -> matchesDay(s, today) && s.getStartTime().getHour() >= 18);
-            case "tomorrow" -> schedules.stream().anyMatch(s -> matchesDay(s, today.plusDays(1)));
-            case "weekend" -> schedules.stream().anyMatch(this::matchesWeekend);
+            case "today" -> matchesDay(s, today);
+            case "tonight" -> matchesDay(s, today) && s.getStartTime().getHour() >= 18;
+            case "tomorrow" -> matchesDay(s, today.plusDays(1));
+            case "weekend" -> matchesWeekend(s);
             default -> true;
         };
+    }
+
+    private boolean overlapsTime(Schedule s, String timeFrom, String timeTo) {
+        int from = toMinutes(timeFrom);
+        int to = toMinutes(timeTo);
+        int start = s.getStartTime().toSecondOfDay() / 60;
+        int end = s.getEndTime().toSecondOfDay() / 60;
+        return start < to && end > from;
+    }
+
+    private int toMinutes(String hhmm) {
+        if (hhmm == null || hhmm.isBlank()) return 0;
+        String[] parts = hhmm.split(":");
+        int h = parts.length > 0 ? Integer.parseInt(parts[0].trim()) : 0;
+        int m = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
+        return h * 60 + m;
     }
 
     private boolean matchesDay(Schedule s, LocalDate day) {

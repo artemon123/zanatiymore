@@ -1,11 +1,13 @@
 package org.lachikhins.zanatiymore.activity;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record ActivityFilter(
-        Long categoryId,
+        List<Long> categoryIds,
         Long tagId,
         String q,
+        String city,
         String age,
         BigDecimal priceMin,
         BigDecimal priceMax,
@@ -14,6 +16,8 @@ public record ActivityFilter(
         boolean allowsSingle,
         boolean hasSeats,
         String when,
+        String timeFrom,
+        String timeTo,
         Double lat,
         Double lng,
         Double radiusKm,

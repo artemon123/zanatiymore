@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/activities")
@@ -22,9 +23,10 @@ public class ActivityController {
 
     @GetMapping
     public PageResponse<ActivityListItemResponse> list(
-            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) List<Long> categoryIds,
             @RequestParam(required = false) Long tagId,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String city,
             @RequestParam(required = false) String age,
             @RequestParam(required = false) BigDecimal priceMin,
             @RequestParam(required = false) BigDecimal priceMax,
@@ -33,14 +35,16 @@ public class ActivityController {
             @RequestParam(required = false, defaultValue = "false") boolean allowsSingle,
             @RequestParam(required = false, defaultValue = "false") boolean hasSeats,
             @RequestParam(required = false) String when,
+            @RequestParam(required = false) String timeFrom,
+            @RequestParam(required = false) String timeTo,
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
             @RequestParam(required = false) Double radiusKm,
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        ActivityFilter filter = new ActivityFilter(categoryId, tagId, q, age, priceMin, priceMax, freeOnly,
-                hasTrial, allowsSingle, hasSeats, when, lat, lng, radiusKm, sort, page, size);
+        ActivityFilter filter = new ActivityFilter(categoryIds, tagId, q, city, age, priceMin, priceMax, freeOnly,
+                hasTrial, allowsSingle, hasSeats, when, timeFrom, timeTo, lat, lng, radiusKm, sort, page, size);
         return activityService.list(filter);
     }
 

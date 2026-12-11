@@ -1,5 +1,5 @@
-# Локальный запуск бэкенда (PostgreSQL + Spring Boot) через Docker Compose.
-# Порт на хосте задаётся переменной окружения APP_PORT (по умолчанию 8080).
+# Run the backend (PostgreSQL + Spring Boot) via Docker Compose.
+# Host port is set via APP_PORT env var (default 8080).
 $ErrorActionPreference = "Stop"
 
 $root = $PSScriptRoot

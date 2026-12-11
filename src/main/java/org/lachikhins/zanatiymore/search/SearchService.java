@@ -34,12 +34,15 @@ public class SearchService {
             return new SearchResponse(List.of(), List.of());
         }
 
-        ActivityFilter filter = new ActivityFilter(null, null, q, null, null, null,
-                false, false, false, false, null, null, null, null, null, 0, LIMIT);
+        ActivityFilter filter = new ActivityFilter(null, null, q, null, null, null, null,
+                false, false, false, false, null, null, null, null, null, null, null, 0, LIMIT);
         List<Activity> activities = activityRepository
                 .findAll(ActivitySpecifications.build(filter), Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        List<Activity> byTaxonomy = activityService.filterByTaxonomy(activities, categoryId, null);
+        List<Activity> byTaxonomy = activityService.filterByTaxonomy(
+                activities,
+                categoryId == null ? null : List.of(categoryId),
+                null);
         List<Activity> filteredActivities = byTaxonomy.stream()
                 .filter(a -> withinRadius(a.getLat(), a.getLng(), lat, lng, radiusKm))
                 .limit(LIMIT)

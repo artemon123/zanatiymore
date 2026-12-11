@@ -48,6 +48,8 @@ public class Activity {
 
     private String address;
 
+    private String city;
+
     private Double lat;
 
     private Double lng;

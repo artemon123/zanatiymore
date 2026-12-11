@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
-import { MapPin, Users, Heart } from 'lucide-react'
+import { MapPin, Users, Heart, Navigation, ExternalLink } from 'lucide-react'
 import type { ActivityListItem } from '../api/types'
-import { categoryColor, categoryIcon, formatAge, formatPrice } from '../utils/format'
+import { categoryColor, categoryIcon, formatAge, formatDistance, formatPrice } from '../utils/format'
+import { yandexMapsPointUrl, yandexNaviRouteUrl } from '../utils/mapLinks'
 
 export default function ActivityCard({ activity }: { activity: ActivityListItem }) {
   return (
@@ -28,6 +29,12 @@ export default function ActivityCard({ activity }: { activity: ActivityListItem 
             <Users size={13} />
             {formatAge(activity)}
           </span>
+          {activity.distanceKm != null && (
+            <span className="place-distance">
+              <Navigation size={13} />
+              {formatDistance(activity.distanceKm)}
+            </span>
+          )}
         </div>
         <div className="place-bottom">
           <span className="place-price">{formatPrice(activity.price)}</span>
@@ -37,6 +44,26 @@ export default function ActivityCard({ activity }: { activity: ActivityListItem 
             <span className="available muted">мест нет</span>
           )}
         </div>
+        {activity.lat != null && activity.lng != null && (
+          <div className="place-actions">
+            <a
+              href={yandexMapsPointUrl(activity.lat, activity.lng)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="place-action-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink size={13} /> Открыть в Яндекс.Картах
+            </a>
+            <a
+              href={yandexNaviRouteUrl(activity.lat, activity.lng)}
+              className="place-action-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Navigation size={13} /> Маршрут в Навигаторе
+            </a>
+          </div>
+        )}
       </div>
     </Link>
   )

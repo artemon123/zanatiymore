@@ -13,6 +13,7 @@ public record ActivityDetailResponse(
         String type,
         String description,
         String address,
+        String city,
         Double lat,
         Double lng,
         List<TaxonomyResponse> taxonomies,

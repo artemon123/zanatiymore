@@ -12,12 +12,16 @@ public record ActivityListItemResponse(
         String title,
         String type,
         String address,
+        String city,
+        Double lat,
+        Double lng,
         List<TaxonomyResponse> taxonomies,
         String primaryCategory,
         AgeDto age,
         PriceDto price,
         Double distanceKm,
         List<String> times,
+        List<ScheduleSlotResponse> schedule,
         int seatsAvailable,
         String color
 ) {

@@ -100,7 +100,14 @@ export const api = {
 export function qs(params: object): string {
   const search = new URLSearchParams()
   Object.entries(params as Record<string, unknown>).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') search.set(k, String(v))
+    if (v === undefined || v === null || v === '') return
+    if (Array.isArray(v)) {
+      v.forEach((item) => {
+        if (item !== undefined && item !== null && item !== '') search.append(k, String(item))
+      })
+    } else {
+      search.set(k, String(v))
+    }
   })
   const s = search.toString()
   return s ? `?${s}` : ''

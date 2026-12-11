@@ -12,6 +12,7 @@ public record UpdateActivityRequest(
         @Size(max = 150) String type,
         String description,
         @Size(max = 255) String address,
+        @Size(max = 100) String city,
         Double lat,
         Double lng,
         @PositiveOrZero Integer minAge,

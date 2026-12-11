@@ -1,5 +1,5 @@
-# Локальный запуск фронтенда (nginx) через Docker Compose.
-# Бэкенд должен быть поднят отдельно (run-backend.ps1) и доступен по BACKEND_URL.
+# Run the frontend (nginx) via Docker Compose.
+# Backend must be running (run-backend.ps1) and reachable via BACKEND_URL.
 $ErrorActionPreference = "Stop"
 
 $root = $PSScriptRoot
@@ -7,6 +7,10 @@ $frontendPort = if ($env:FRONTEND_PORT) { $env:FRONTEND_PORT } else { "8081" }
 $backendUrl = if ($env:BACKEND_URL) { $env:BACKEND_URL } else { "http://host.docker.internal:8080" }
 $env:FRONTEND_PORT = $frontendPort
 $env:BACKEND_URL = $backendUrl
+
+if (-not $env:VITE_YANDEX_MAPS_API_KEY) {
+    Write-Warning "VITE_YANDEX_MAPS_API_KEY is not set - the map will not work. Get a key at developer.tech.yandex.ru and set the variable before running."
+}
 
 Push-Location $root
 try {

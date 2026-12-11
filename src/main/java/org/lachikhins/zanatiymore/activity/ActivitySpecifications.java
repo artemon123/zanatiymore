@@ -24,6 +24,9 @@ public final class ActivitySpecifications {
                         cb.like(cb.lower(root.get("address")), like)
                 ));
             }
+            if (f.city() != null && !f.city().isBlank()) {
+                predicates.add(cb.equal(cb.lower(root.get("city")), f.city().toLowerCase()));
+            }
             if ("adults".equalsIgnoreCase(f.age())) {
                 predicates.add(cb.isTrue(root.get("adultOnly")));
             } else if ("kids".equalsIgnoreCase(f.age())) {

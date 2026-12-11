@@ -20,6 +20,17 @@ export interface PriceDto {
   free: boolean
 }
 
+export interface ScheduleSlot {
+  id: number
+  type: 'RECURRING' | 'ONE_TIME'
+  weekday: number | null
+  date: string | null
+  startTime: string
+  endTime: string
+  seatsTotal: number
+  seatsAvailable: number
+}
+
 export interface ActivityListItem {
   id: number
   organizationId: number
@@ -28,20 +39,21 @@ export interface ActivityListItem {
   title: string
   type: string | null
   address: string | null
+  lat: number | null
+  lng: number | null
   taxonomies: TaxonomyResponse[]
   primaryCategory: string | null
   age: AgeDto
   price: PriceDto
   distanceKm: number | null
   times: string[]
+  schedule: ScheduleSlot[]
   seatsAvailable: number
   color: string | null
 }
 
 export interface ActivityDetail extends ActivityListItem {
   description: string | null
-  lat: number | null
-  lng: number | null
   hasTrial: boolean
   allowsSingle: boolean
   canComeAlone: boolean
@@ -120,9 +132,10 @@ export interface SearchResponse {
 }
 
 export interface ActivityFilter {
-  categoryId?: number
+  categoryIds?: number[]
   tagId?: number
   q?: string
+  city?: string
   age?: string
   priceMin?: number
   priceMax?: number
@@ -131,6 +144,8 @@ export interface ActivityFilter {
   allowsSingle?: boolean
   hasSeats?: boolean
   when?: string
+  timeFrom?: string
+  timeTo?: string
   lat?: number
   lng?: number
   radiusKm?: number
