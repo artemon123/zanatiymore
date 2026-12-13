@@ -3,12 +3,18 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
-  const mapsKey = env.VITE_YANDEX_MAPS_API_KEY?.trim()
-  if (/^(github_pat_|gh[pousr]_)/i.test(mapsKey ?? '')) {
-    throw new Error('Refusing to publish a GitHub token as a Yandex Maps key.')
+  const githubToken = /^\s*(github_pat_|gh[pousr]_)/i
+  if (githubToken.test(process.env.VITE_YANDEX_MAPS_API_KEY ?? '')) {
+    delete process.env.VITE_YANDEX_MAPS_API_KEY
+    console.warn('Ignoring GitHub token in Maps environment variable.')
   }
-  if (!mapsKey) {
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const mapsKey = env.VITE_YANDEX_MAPS_API_KEY?.trim()
+  if (githubToken.test(mapsKey ?? '')) {
+    // Override the value before Vite loads its public environment for the client.
+    process.env.VITE_YANDEX_MAPS_API_KEY = ''
+    console.warn('Ignoring GitHub token in Maps configuration. Remove it from the local env file.')
+  } else if (!mapsKey) {
     console.warn('Yandex Maps key missing. Set VITE_YANDEX_MAPS_API_KEY in .env.local before building.')
   }
   const target =

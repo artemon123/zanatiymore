@@ -6,8 +6,14 @@ $root = $PSScriptRoot
 $appPort = if ($env:APP_PORT) { $env:APP_PORT } else { "8080" }
 $frontendPort = if ($env:FRONTEND_PORT) { $env:FRONTEND_PORT } else { "8081" }
 if ($appPort -eq $frontendPort) { throw "APP_PORT and FRONTEND_PORT must be different." }
-if ($YandexMapsApiKey -match '^\s*(github_pat_|gh[pousr]_)') {
-    throw "A GitHub token cannot be used as a public Yandex Maps key."
+$githubTokenPattern = '^\s*(github_pat_|gh[pousr]_)'
+if ($env:VITE_YANDEX_MAPS_API_KEY -match $githubTokenPattern) {
+    Remove-Item Env:VITE_YANDEX_MAPS_API_KEY
+    Write-Warning "Removed a GitHub token from the Maps variable in this session. Revoke it on GitHub."
+}
+if ($YandexMapsApiKey -match $githubTokenPattern) {
+    $YandexMapsApiKey = ''
+    Write-Warning "Ignoring invalid Maps key. Continuing with local Vite settings."
 }
 if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "Install Node.js with npm first." }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Install Docker Desktop first." }

@@ -11,11 +11,11 @@ WORKDIR /workspace
 # Копируем Gradle Wrapper (зафиксированная версия 8.14.3)
 COPY gradlew ./
 COPY gradle/wrapper ./gradle/wrapper
-COPY build.gradle settings.gradle ./
+COPY build.gradle settings.gradle LICENSE ./
 
 # Копируем исходники и запускаем сборку bootJar
 COPY src ./src
-RUN chmod +x gradlew && ./gradlew bootJar --no-daemon
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && ./gradlew bootJar --no-daemon
 
 # ---------- Этап 2: рантайм ----------
 FROM eclipse-temurin:17-jre

@@ -54,3 +54,10 @@ test {
 tasks.named('bootJar') {
     from('LICENSE') { into 'META-INF' }
 }
+
+// Stable path for the local Compose override, independent of the project version.
+tasks.register('localBootJar', Sync) {
+    from(tasks.named('bootJar'))
+    into(layout.buildDirectory.dir('local'))
+    rename { 'app.jar' }
+}
