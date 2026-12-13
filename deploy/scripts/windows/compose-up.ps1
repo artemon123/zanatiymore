@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Локальный запуск через Docker Compose (Windows / PowerShell): app + PostgreSQL.
 $ErrorActionPreference = "Stop"
 

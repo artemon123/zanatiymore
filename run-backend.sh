@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Локальный запуск бэкенда (PostgreSQL + Spring Boot) через Docker Compose.
 # Порт на хосте задаётся переменной окружения APP_PORT (по умолчанию 8080).
 set -euo pipefail

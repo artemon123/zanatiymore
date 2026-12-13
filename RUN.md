@@ -1,29 +1,21 @@
-# Запуск я Zanatiymore (локально, по очереди)
+# Локальный запуск Zanatiymore
 
-Скрипты лежат в корне проекта. Они запускают бэкенд и фронтенд в Docker
-по отдельности (по очереди). Бэкенд = PostgreSQL + Spring Boot, фронтенд = nginx.
+## Windows
 
-## Требования
-
-- Docker + Docker Compose v2 (`docker --version`, `docker compose version`)
-
-## Быстрый старт
-
-Windows (PowerShell):
+Нужны запущенный Docker Desktop с Compose v2, Node.js и npm. В PowerShell из корня проекта выполните
 
 ```powershell
 .\run-all.ps1
 ```
 
-Linux/macOS/WSL/Git Bash:
+1. Скрипт собирает образ Spring Boot. При ошибке сборки работающие контейнеры сохраняются.
+2. Удаляет запущенные и остановленные контейнеры сервисов `app` и `db` из [Compose](deploy/docker-compose.yml). Именованный том `pgdata` остаётся. Во время перезапуска API временно недоступен.
+3. Запускает PostgreSQL и Spring Boot и ждёт успешного ответа `/actuator/health`.
+4. Собирает React и запускает Vite Preview на http://127.0.0.1:8081 в текущем окне. Перед повторным запуском остановите предыдущий Vite через Ctrl+C. Сам Vite работает вне Docker.
 
-```bash
-bash run-all.sh
-```
+Команда `.\run-backend.ps1` без параметров оставляет Compose стандартное поведение обновления контейнеров. Для принудительной замены используйте `.\run-backend.ps1 -ReplaceContainers`.
 
-`run-all.ps1` / `run-all.sh` сам делает:
-1. Поднимает бэкенд (БД + приложение) и ждёт, пока он станет healthy.
-2. Поднимает фронтенд (nginx).
+Скрипт `run-frontend.sh` ссылается на отсутствующий `frontend/docker-compose.yml`. До исправления для Linux/macOS используйте `bash run-backend.sh` и запускайте `npm ci`, затем `npm run dev` в `frontend/activity-finder-react`. Этот вариант не проверялся.
 
 ## Демо-данные
 
@@ -69,30 +61,15 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 ## Карта и поиск рядом
 
-На главной странице есть переключатель «Карта», кнопка «Рядом со мной» и слайдер
-радиуса. Занятия отображаются метками на карте, при выборе геолокации вокруг вас
-рисуется круг выбранного радиуса, а список сортируется по расстоянию.
-
-Карта строится на **Яндекс.Картах** (JavaScript API 2.1), поэтому нужен API-ключ:
-
-1. Получите бесплатный ключ на https://developer.tech.yandex.ru (JavaScript API 2.1).
-2. Задайте переменную перед сборкой фронтенда (ключ запекается в бандл на этапе сборки):
-
-```powershell
-$env:VITE_YANDEX_MAPS_API_KEY = "ваш-ключ"
-.\run-frontend.ps1
-```
-
-Для локальной разработки без Docker (`npm run dev`) создайте файл `frontend/.env`:
+Для карты нужен отдельный ключ JavaScript API Яндекс Карт. В файле `frontend/activity-finder-react/.env.local` заполните строку
 
 ```
-VITE_YANDEX_MAPS_API_KEY=ваш-ключ
+VITE_YANDEX_MAPS_API_KEY=ваш-ключ-Яндекс-Карт
 ```
 
-Если ключ не задан, карта покажет сообщение об ошибке, а список занятий продолжит
-работать как обычно. Точки организаций — собственные данные (координаты хранятся в БД),
-а кнопки «Открыть в Яндекс.Картах» и «Маршрут в Навигаторе» генерируются на лету из этих
-координат.
+После сохранения запустите `.\run-all.ps1`. Можно также передать ключ через параметр `-YandexMapsApiKey` или переменную окружения `VITE_YANDEX_MAPS_API_KEY`. Параметр имеет приоритет над окружением, а окружение — над локальным файлом. Без ключа скрипт предупредит и продолжит запуск каталога.
+
+Vite встраивает ключ в открытый клиентский код. Используйте только ключ карт для браузера. После изменения ключа повторите сборку фронтенда.
 
 Поиск по радиусу на бэкенде: `GET /api/v1/activities` принимает `lat`, `lng`,
 `radiusKm` и возвращает `distanceKm` (сортировка `sort=distance`). В ответе списка
@@ -130,10 +107,12 @@ Windows:
 Linux/macOS:
 
 ```bash
-bash run-frontend.sh
+cd frontend/activity-finder-react
+npm ci
+npm run dev
 ```
 
-Адрес: `http://localhost:8081` (nginx проксирует `/api` на бэкенд).
+В Windows Vite Preview доступен на `http://127.0.0.1:8081` и проксирует `/api` на сервер.
 
 ## Переменные окружения (необязательно)
 
@@ -141,50 +120,50 @@ bash run-frontend.sh
 |---|---|---|
 | `APP_PORT` | порт бэкенда на хосте | `8080` |
 | `FRONTEND_PORT` | порт фронтенда на хосте | `8081` |
-| `BACKEND_URL` | куда nginx проксирует `/api` | `http://host.docker.internal:8080` |
+| `BACKEND_URL` | куда Vite проксирует `/api` в Windows | `http://127.0.0.1:$APP_PORT` |
 
 Пример с нестандартным портом бэкенда (PowerShell):
 
 ```powershell
 $env:APP_PORT = "9090"
-$env:BACKEND_URL = "http://host.docker.internal:9090"
+
 .\run-all.ps1
 ```
 
 ```bash
 # bash
-APP_PORT=9090 BACKEND_URL=http://host.docker.internal:9090 bash run-all.sh
+APP_PORT=9090 bash run-backend.sh
+cd frontend/activity-finder-react
+VITE_API_PROXY_TARGET=http://localhost:9090 npm run dev
 ```
 
 ## Остановка
 
 ```powershell
 docker compose -f deploy/docker-compose.yml down
-docker compose -f frontend/docker-compose.yml down
+# В Windows остановите Vite сочетанием Ctrl+C
 ```
 
 Полный сброс (включая данные БД):
 
 ```powershell
 docker compose -f deploy/docker-compose.yml down -v
-docker compose -f frontend/docker-compose.yml down
+# В Windows остановите Vite сочетанием Ctrl+C
 ```
 
 ## Логи
 
 ```powershell
 docker compose -f deploy/docker-compose.yml logs -f app
-docker compose -f frontend/docker-compose.yml logs -f frontend
+# В Windows сообщения фронтенда выводятся в окне Vite
 ```
 
 ## Быстрая проверка API
 
 ```powershell
-curl http://localhost:8080/api/v1/categories
+Invoke-RestMethod http://127.0.0.1:8080/actuator/health
+Invoke-RestMethod http://127.0.0.1:8080/api/v1/categories
+(Invoke-RestMethod 'http://127.0.0.1:8081/api/v1/activities?size=1').total
 ```
 
-```powershell
-curl -X POST http://localhost:8080/api/v1/auth/register `
-  -H 'Content-Type: application/json' `
-  -d '{"email":"owner@example.ru","password":"secret123","role":"ORGANIZER","firstName":"Anna"}'
-```
+Последняя команда проверяет прокси при работающем Vite Preview.

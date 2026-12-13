@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 import { useMemo, useState } from 'react'
 import { Search, MapPin, SlidersHorizontal, Clock3, ChevronDown, Heart, Users, CalendarDays, LocateFixed, Plus, Menu, X } from 'lucide-react'
 

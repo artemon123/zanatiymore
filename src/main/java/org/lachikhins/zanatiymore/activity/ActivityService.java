@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 package org.lachikhins.zanatiymore.activity;
 
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.function.Predicate;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -41,6 +46,7 @@ public class ActivityService {
 
     @Transactional(readOnly = true)
     public PageResponse<ActivityListItemResponse> list(ActivityFilter f) {
+        Predicate<Schedule> slotFilter = scheduleFilter(f.when(), f.timeFrom(), f.timeTo());
         Specification<Activity> spec = ActivitySpecifications.build(f);
         List<Activity> activities = activityRepository
                 .findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -52,9 +58,13 @@ public class ActivityService {
         List<Activity> taxonomyFiltered = filterByTaxonomy(activities, f.categoryIds(), f.tagId());
         Map<Long, List<Schedule>> schedules = loadSchedules(taxonomyFiltered);
 
+        if (slotFilter != null) {
+            schedules.replaceAll((id, slots) -> slots.stream().filter(slotFilter).toList());
+        }
+
         List<ActivityListItemResponse> items = taxonomyFiltered.stream()
                 .filter(a -> !f.hasSeats() || hasSeats(schedules.getOrDefault(a.getId(), List.of())))
-                .filter(a -> matchesSchedule(schedules.getOrDefault(a.getId(), List.of()), f.when(), f.timeFrom(), f.timeTo()))
+                .filter(a -> slotFilter == null || !schedules.getOrDefault(a.getId(), List.of()).isEmpty())
                 .map(a -> toListItem(a, schedules.getOrDefault(a.getId(), List.of()), distance(a, f)))
                 .filter(item -> f.radiusKm() == null || item.distanceKm() == null || item.distanceKm() <= f.radiusKm())
                 .toList();
@@ -375,54 +385,45 @@ public class ActivityService {
         return items.stream().sorted(comparator).toList();
     }
 
-    private boolean matchesSchedule(List<Schedule> schedules, String when, String timeFrom, String timeTo) {
-        boolean dayFilter = when != null && !when.isBlank() && !"any".equalsIgnoreCase(when);
-        boolean timeFilter = timeFrom != null && !timeFrom.isBlank() && timeTo != null && !timeTo.isBlank();
-        if (!dayFilter && !timeFilter) {
-            return true;
+    // Фильтруем сами слоты, чтобы время и наличие мест относились к одному посещению.
+    static Predicate<Schedule> scheduleFilter(String when, String timeFrom, String timeTo) {
+        boolean hasDay = when != null && !when.isBlank() && !"any".equalsIgnoreCase(when);
+        boolean hasFrom = timeFrom != null && !timeFrom.isBlank();
+        boolean hasTo = timeTo != null && !timeTo.isBlank();
+        if (!hasDay && !hasFrom && !hasTo) return null;
+        if (hasFrom != hasTo) throw new BadRequestException("Both timeFrom and timeTo are required");
+
+        try {
+            LocalDate today = LocalDate.now(ZoneId.of("Europe/Moscow"));
+            Predicate<Schedule> day = switch (hasDay ? when.toLowerCase(Locale.ROOT) : "any") {
+                case "any" -> slot -> true;
+                case "today" -> slot -> matchesDay(slot, today);
+                case "tonight" -> slot -> matchesDay(slot, today) && slot.getStartTime().getHour() >= 18;
+                case "tomorrow" -> slot -> matchesDay(slot, today.plusDays(1));
+                case "weekend" -> ActivityService::matchesWeekend;
+                default -> {
+                    LocalDate date = LocalDate.parse(when);
+                    yield slot -> matchesDay(slot, date);
+                }
+            };
+            if (!hasFrom) return day;
+            LocalTime from = LocalTime.parse(timeFrom);
+            LocalTime to = LocalTime.parse(timeTo);
+            if (!from.isBefore(to)) throw new BadRequestException("timeFrom must precede timeTo");
+            return day.and(slot -> slot.getStartTime().isBefore(to) && slot.getEndTime().isAfter(from));
+        } catch (DateTimeParseException ex) {
+            throw new BadRequestException("Expected a schedule preset or YYYY-MM-DD and times in HH:mm");
         }
-        return schedules.stream().anyMatch(s -> {
-            if (dayFilter && !matchesDayFilter(s, when)) return false;
-            if (timeFilter && !overlapsTime(s, timeFrom, timeTo)) return false;
-            return true;
-        });
     }
 
-    private boolean matchesDayFilter(Schedule s, String when) {
-        LocalDate today = LocalDate.now();
-        return switch (when.toLowerCase()) {
-            case "today" -> matchesDay(s, today);
-            case "tonight" -> matchesDay(s, today) && s.getStartTime().getHour() >= 18;
-            case "tomorrow" -> matchesDay(s, today.plusDays(1));
-            case "weekend" -> matchesWeekend(s);
-            default -> true;
-        };
-    }
-
-    private boolean overlapsTime(Schedule s, String timeFrom, String timeTo) {
-        int from = toMinutes(timeFrom);
-        int to = toMinutes(timeTo);
-        int start = s.getStartTime().toSecondOfDay() / 60;
-        int end = s.getEndTime().toSecondOfDay() / 60;
-        return start < to && end > from;
-    }
-
-    private int toMinutes(String hhmm) {
-        if (hhmm == null || hhmm.isBlank()) return 0;
-        String[] parts = hhmm.split(":");
-        int h = parts.length > 0 ? Integer.parseInt(parts[0].trim()) : 0;
-        int m = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
-        return h * 60 + m;
-    }
-
-    private boolean matchesDay(Schedule s, LocalDate day) {
+    private static boolean matchesDay(Schedule s, LocalDate day) {
         if (s.getType() == Schedule.Type.ONE_TIME) {
             return day.equals(s.getDate());
         }
         return s.getWeekday() != null && s.getWeekday() == dayIndex(day);
     }
 
-    private boolean matchesWeekend(Schedule s) {
+    private static boolean matchesWeekend(Schedule s) {
         if (s.getType() == Schedule.Type.ONE_TIME) {
             return s.getDate() != null
                     && (s.getDate().getDayOfWeek() == DayOfWeek.SATURDAY
@@ -431,7 +432,7 @@ public class ActivityService {
         return s.getWeekday() != null && (s.getWeekday() == 5 || s.getWeekday() == 6);
     }
 
-    private int dayIndex(LocalDate day) {
+    private static int dayIndex(LocalDate day) {
         return day.getDayOfWeek().getValue() - 1;
     }
 

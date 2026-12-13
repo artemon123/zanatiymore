@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Развёртывание в Kubernetes через kind (Windows / PowerShell).
 param(
     [string]$Cluster = "zanatiymore",

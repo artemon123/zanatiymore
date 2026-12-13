@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Удаление kind-кластера (Windows / PowerShell).
 param(
     [string]$Cluster = "zanatiymore"

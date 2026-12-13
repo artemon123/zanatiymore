@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Локальный запуск фронтенда (nginx) через Docker Compose.
 # Бэкенд должен быть поднят отдельно (run-backend.sh) и доступен по BACKEND_URL.
 set -euo pipefail

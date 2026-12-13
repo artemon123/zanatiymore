@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 # Сборка Docker-образа приложения (Windows / PowerShell).
 param(
     [string]$Image = "zanatiymore:1.0-SNAPSHOT"

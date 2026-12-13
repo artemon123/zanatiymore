@@ -1,6 +1,6 @@
 # Zanatiymore (zanatiymore.ru / «Занятия рядом»)
 
-Единый аналитический документ: бизнес-идея, функциональные требования, API и постановки на разработку (бэкенд и фронтенд).
+Разделы 1–12 описывают цели и требования. Реализация на 13 декабря 2026 года описана в разделе 13. [Навигация по документации](README.md).
 
 ---
 
@@ -10,7 +10,7 @@
 
 **Ключевая идея.** Основной канал привлечения — органический поиск Яндекса и Google, а не мобильное приложение. Каждая команда/секция/студия получает SEO-страницу и инструменты управления.
 
-**MVP.** Один город (Санкт-Петербург), ограниченный набор категорий с приоритетом на творчество и ремёсла.
+**План запуска MVP.** Один город (Санкт-Петербург), ограниченный набор категорий с приоритетом на творчество и ремёсла.
 
 ---
 
@@ -151,9 +151,9 @@ MVP монетизацию не вводит: бесплатно для орга
 
 ---
 
-## 6. API-спецификация (REST, JSON)
+## 6. Целевой API и примеры запросов
 
-Базовый путь: `/api/v1`. Аутентификация — `Authorization: Bearer <access_token>`.
+Базовый путь `/api/v1`. Таблицы описывают продуктовые сценарии и желаемые права. Для интеграции сверяйтесь с [реализованными маршрутами и доступом](../API.md) и схемами `/v3/api-docs`. Например, сервер разрешает администратору управлять занятиями, а для избранного достаточно авторизации. Ответ организации по slug содержит JSON. Индексируемая HTML-страница требует отдельной реализации.
 
 ### 6.1. Аутентификация и пользователи
 
@@ -273,7 +273,7 @@ lat, lng, radiusKm, sort=distance|price, page, size
 |---|---|---|---|
 | GET | `/organizations` | public | Список организаций (пагинация) |
 | GET | `/organizations/mine` | auth | Организации текущего пользователя |
-| GET | `/organizations/{slug}` | public | Публичная SEO-страница |
+| GET | `/organizations/{slug}` | public | Данные для публичной страницы |
 | GET | `/organizations/{slug}/activities` | public | Занятия организации |
 | POST | `/organizations` | ORGANIZER | Создание организации |
 | PATCH | `/organizations/{slug}` | ORGANIZER (владелец) | Редактирование |
@@ -389,13 +389,13 @@ org.lachikhins.zanatiymore
 ### 8.1. Стек
 
 - **React 18 + TypeScript 5 + Vite 6** (референс-макет — `docs/activity-finder-react`).
-- **React Router 6** (маршрутизация).
-- Собственный `fetch`-клиент (`frontend/src/api/client.ts`) с JWT (access + refresh) и автообновлением access по refresh; TanStack Query/Axios не используются.
+- Маршрутизация запланирована. React Router в текущем package.json отсутствует.
+- Собственный `fetch`-клиент (`frontend/activity-finder-react/src/api/client.ts`) с JWT (access + refresh) и автообновлением access по refresh; TanStack Query/Axios не используются.
 - **Яндекс.Карты** (JavaScript API 2.1) для карты; ключ задаётся переменной `VITE_YANDEX_MAPS_API_KEY` на этапе сборки.
-- `lucide-react` (иконки), CSS (`frontend/src/styles.css`).
+- `lucide-react` (иконки), CSS (`frontend/activity-finder-react/src/styles.css`).
 - Хранение токенов: access и refresh в `localStorage` (MVP-допущение).
 
-### 8.2. Страницы (маршруты SPA)
+### 8.2. Планируемые маршруты SPA
 
 - `/` — главная: каталог + Яндекс.Карта + фильтры (дерево категорий/подкатегорий, возраст, цена, день, диапазон времени, пробное занятие, свободные места, сортировка), выбор города (Санкт-Петербург / Москва), геолокация «рядом со мной» с радиусом.
 - `/activities/:id` — карточка занятия (описание, цена, возраст, расписание, запись, избранное).
@@ -410,11 +410,13 @@ org.lachikhins.zanatiymore
 
 - Публичные страницы организаций и занятий должны быть индексируемыми: SSR/SSG (рекомендуется Next.js для публичных страниц) или пререндер/sitemap.
 - Канонические URL по `slug`, мета-теги (title/description/OG), `sitemap.xml`, `robots.txt`.
-- Решение по SSR (Next.js) vs SPA + пререндер — зафиксировать до старта (см. открытые вопросы).
+- Решение по SSR (Next.js) vs SPA + пререндер — зафиксировать до публикации индексируемых страниц (см. открытые вопросы).
 
 ---
 
 ## 9. Постановки на разработку
+
+Эпики описывают объём работ. Текущее покрытие приведено в разделе 13, предложенная последовательность проверок и доработок — в [плане](../ROADMAP.md).
 
 ### 9.1. Бэкенд (эпики)
 
@@ -445,125 +447,9 @@ org.lachikhins.zanatiymore
 
 ## 10. Модель БД и Liquibase
 
-Liquibase: master-чанджлог + версионированные changesets (SQL или YAML). Основные таблицы:
+[Схема и ограничения](../DATABASE.md) описывают связи и правила удаления. Актуальную структуру определяют SQL-файлы в порядке из [мастер-файла Liquibase](../src/main/resources/db/changelog/db.changelog-master.yaml). Начальная схема из `001` дополняется колонкой `activities.city` в `005`.
 
-```sql
-users(
-  id BIGSERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  role VARCHAR(32) NOT NULL,          -- USER | ORGANIZER | ADMIN
-  first_name VARCHAR(100),
-  last_name VARCHAR(100),
-  phone VARCHAR(32),
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-
-refresh_tokens(
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id),
-  token_hash VARCHAR(255) NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  revoked BOOLEAN DEFAULT false,
-  created_at TIMESTAMPTZ DEFAULT now()
-);
-
-taxonomies(
-  id BIGSERIAL PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  slug VARCHAR(255) UNIQUE NOT NULL,
-  icon VARCHAR(16),
-  type VARCHAR(16) NOT NULL,             -- CATEGORY | TAG
-  parent_id BIGINT REFERENCES taxonomies(id),
-  sort_order INT
-);
-
-organizations(
-  id BIGSERIAL PRIMARY KEY,
-  owner_id BIGINT NOT NULL REFERENCES users(id),
-  slug VARCHAR(150) UNIQUE NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  type VARCHAR(100),
-  description TEXT,
-  address VARCHAR(255),
-  lat DOUBLE PRECISION,
-  lng DOUBLE PRECISION,
-  phone VARCHAR(32),
-  email VARCHAR(255),
-  website VARCHAR(255),
-  logo_url VARCHAR(500),
-  photos JSONB,
-  is_verified BOOLEAN DEFAULT false,
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-
-activities(
-  id BIGSERIAL PRIMARY KEY,
-  organization_id BIGINT NOT NULL REFERENCES organizations(id),
-  title VARCHAR(255) NOT NULL,
-  type VARCHAR(150),
-  description TEXT,
-  address VARCHAR(255),
-  city VARCHAR(100),
-  lat DOUBLE PRECISION,
-  lng DOUBLE PRECISION,
-  min_age INT,
-  adult_only BOOLEAN DEFAULT false,
-  price_from NUMERIC(12,2),
-  price_unit VARCHAR(32),
-  is_free BOOLEAN DEFAULT false,
-  has_trial BOOLEAN DEFAULT false,
-  allows_single BOOLEAN DEFAULT true,
-  can_come_alone BOOLEAN DEFAULT false,
-  color VARCHAR(16),
-  status VARCHAR(32) DEFAULT 'PUBLISHED',  -- DRAFT | PUBLISHED | ARCHIVED
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-
-activity_taxonomies(
-  activity_id BIGINT NOT NULL REFERENCES activities(id),
-  taxonomy_id BIGINT NOT NULL REFERENCES taxonomies(id),
-  PRIMARY KEY (activity_id, taxonomy_id)
-);
-
-schedules(
-  id BIGSERIAL PRIMARY KEY,
-  activity_id BIGINT NOT NULL REFERENCES activities(id),
-  type VARCHAR(16) NOT NULL,             -- RECURRING | ONE_TIME
-  weekday INT,                            -- 0..6 для RECURRING
-  date DATE,                              -- для ONE_TIME
-  start_time TIME NOT NULL,
-  end_time TIME NOT NULL,
-  seats_total INT NOT NULL,
-  seats_available INT NOT NULL,
-  is_active BOOLEAN DEFAULT true
-);
-
-bookings(
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL REFERENCES users(id),
-  activity_id BIGINT NOT NULL REFERENCES activities(id),
-  schedule_id BIGINT REFERENCES schedules(id),
-  status VARCHAR(32) DEFAULT 'PENDING',   -- PENDING | CONFIRMED | CANCELLED | COMPLETED
-  comment TEXT,
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-
-favorites(
-  user_id BIGINT NOT NULL REFERENCES users(id),
-  activity_id BIGINT NOT NULL REFERENCES activities(id),
-  created_at TIMESTAMPTZ DEFAULT now(),
-  PRIMARY KEY (user_id, activity_id)
-);
-```
-
-Индексы: `activities(organization_id)`, `activities(status)`, `activity_taxonomies(taxonomy_id)`, `taxonomies(type)`, `taxonomies(parent_id)`, `schedules(activity_id)`, `bookings(user_id)`, `bookings(activity_id)`, `bookings(status)`, `refresh_tokens(token_hash)`.
-
----
+Для регулярного занятия нужно определить, на какую дату расходуется место. Сейчас бронь хранит ссылку на слот, а остаток хранится в самом слоте. Отдельной даты посещения в `bookings` нет. До изменения модели нужно согласовать правила учёта мест по неделям.
 
 ## 11. Нефункциональные требования
 
@@ -580,30 +466,39 @@ favorites(
 1. **Фронтенд и SEO:** оставляем SPA (Vite) + пререндер или переводим публичные страницы на SSR (Next.js)? Это влияет на канал органического поиска.
 2. **Монетизация:** подтверждаем, что MVP полностью бесплатен, платежи/комиссии не делаем?
 3. **Модерация:** нужен ли в MVP отдельный ADMIN-интерфейс модерации или достаточно ручной модерации через БД/скрипт?
-4. **Карта:** в MVP оставляем демо-карту (как в макете) или сразу подключаем реальную (Яндекс.Карты/Leaflet + геокодинг)?
+4. **Карта.** В клиенте подключены Яндекс.Карты. Нужен ли автоматический поиск координат по адресу при создании занятия?
 5. **Отзывы/рейтинги:** входят в MVP или позже?
 6. **Уведомления:** email/SMS/Telegram-уведомления о заявках — в MVP?
 7. **Договор оферты:** текст готовим мы (нужен шаблон) или ждём от юриста?
 
 ---
 
-## 13. Текущее состояние реализации (факт)
+## 13. Текущее состояние реализации
 
-Документ выше — целевая постановка. Ниже зафиксировано, что уже реализовано в коде.
+Сверено с исходниками рабочей копии 13 декабря 2026 года. Проверены повторный запуск в Windows и запрос каталога через прокси. [Результаты проверок и ограничения](SESSION.md).
 
-### 13.1. Бэкенд (Spring Boot, монолит)
+### 13.1. Сервер
 
-- Модули: `auth`, `user`, `taxonomy`, `organization`, `activity`, `schedule`, `booking`, `favorite`, `search`, `security`, `common`, `config`.
-- Аутентификация: JWT (access ~15 мин) + refresh-токен (в БД, ротация/отзыв), BCrypt, роли `USER`/`ORGANIZER`/`ADMIN`.
-- Все эндпоинты из раздела 6 реализованы; доступы через `@PreAuthorize`, проверка владельца организации/занятия по `ownerId`.
-- Swagger UI: `/swagger-ui.html`, OpenAPI-описание `Zanatiymore API`.
+Spring Boot предоставляет [REST API](../API.md) для каталога, поиска, организаций, расписания, бронирования, профиля, избранного и авторизации. Ответственность пакетов описана в [архитектуре](../ARCHITECTURE.md). Права определяют правила Spring Security, аннотации контроллеров и проверки владельца в сервисах.
 
-### 13.2. Фронтенд (React SPA)
+Заявка создаётся со статусом `PENDING`. При выборе слота сервер сразу уменьшает остаток. Требуют проверки параллельные заявки на последнее место и восстановление отменённой заявки. [План проверки](../ROADMAP.md).
 
-- Реализованы страницы из раздела 8.2 (кроме отдельной страницы оферты).
-- Карта — Яндекс.Карты (JavaScript API 2.1), ключ `VITE_YANDEX_MAPS_API_KEY`.
-- Компоненты: `ActivityMap` (пины, цена, название организации-ссылка и вертикальный таймлайн расписания с полоской текущего времени в балуне, круг радиуса), `ScheduleClock` (круговой выбор диапазона времени), `ScheduleTimeline` (вертикальный таймлайн расписания на карточке занятия).
-- Карточка занятия: в шапке организация/владелец, ниже раздел «Адреса и график» (адреса занятия и организации + вертикальный таймлайн с полоской текущего времени).
+### 13.2. Интерфейс
+
+Сверено по [App.tsx](../frontend/activity-finder-react/src/App.tsx), [методам клиента](../frontend/activity-finder-react/src/api/endpoints.ts) и [зависимостям](../frontend/activity-finder-react/package.json).
+
+| Сценарий | Что есть в клиенте | Что остаётся сделать |
+|---|---|---|
+| Поиск занятий | Каталог на главной, выбор города, строка поиска, категории, фильтры, плитка и список. При выборе категории открывается прокручиваемый список направлений по алфавиту. Можно отметить несколько направлений. Вверху панели каждый фильтр снимается отдельно. Снятие последнего направления возвращает всю категорию. Для одного спорта заголовок «Секции и фильтры», для остальных сочетаний — «Занятия и фильтры». Запрос передаёт `size=300` | Проверить доступность выдачи за пределами первой страницы |
+| Карта | [MapView](../frontend/activity-finder-react/src/components/MapView.tsx), геолокация и радиус. Для Яндекс.Карт используется `VITE_YANDEX_MAPS_API_KEY` | Проверить поведение при отказе в геолокации и без ключа |
+| Расписание | «Фильтровать по расписанию» предлагает «Сегодня», «Завтра» и «По времени» с датой и интервалом в пределах дня. Для сегодняшних слотов используется [TodaySchedule](../frontend/activity-finder-react/src/components/TodaySchedule.tsx). Часы интерфейса обновляются каждые 30 секунд | Согласовать свежесть данных о местах. Обновление часов само по себе не запрашивает остаток |
+| Аккаунт | Вход в модальном окне, получение профиля, выход. Для регистрации есть метод клиента | Форма регистрации и отдельный кабинет |
+| Избранное | Добавление, удаление и фильтрация загруженных занятий | Проверить показ сохранённых занятий вне текущей выдачи |
+| Карточка и запись | Есть метод получения деталей занятия. API сервера поддерживает заявки | Отдельная страница занятия, выбор слота, отправка, просмотр и отмена заявки |
+| Организатор | Ссылка «Добавить секцию или клуб» ведёт к сообщению о разработке для вошедшего пользователя | Управление организациями, занятиями, слотами и заявками |
+| Публичные страницы | Данные организации доступны по API | Страницы организаций, индексируемые URL и оферта |
+
+Каталог использует относительные пути `/api`. В режиме разработки и предпросмотра [Vite](../frontend/activity-finder-react/vite.config.ts) направляет их на `VITE_API_PROXY_TARGET`, по умолчанию `http://localhost:8080`.
 
 ### 13.3. Демо-данные (Liquibase)
 
@@ -621,4 +516,4 @@ favorites(
 | `008-seed-consecutive-schedules.sql` | Занятие «Лепка и роспись» с расписанием «одно за другим» (8 слотов подряд) для наглядного таймлайна |
 | `009-seed-full-day-schedules.sql` | Расписания «на весь день» (почасовые слоты подряд, утро → вечер) для 4 занятий |
 
-Демо-аккаунты (пароль `demo123`): `demo@zanatiymore.ru` (ORGANIZER), `user@zanatiymore.ru` (USER). Города: Москва, Санкт-Петербург.
+Демо-аккаунты и порядок запуска приведены в [RUN.md](../RUN.md). Данные Москвы и Санкт-Петербурга позволяют проверить смену города. Для первого запуска продукта в разделе 1 выбран Санкт-Петербург.

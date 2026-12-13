@@ -1,37 +1,35 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { CSSProperties, FormEvent, MouseEvent as ReactMouseEvent } from 'react'
+// Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import {
-  Search, MapPin, SlidersHorizontal, Clock3, ChevronDown, Heart, Users,
-  CalendarDays, LocateFixed, Plus, Menu, X, Loader2,
+  Search, MapPin, ChevronDown, Heart, UserRound, X, Plus, Minus, Navigation,
+  LayoutGrid, List, LoaderCircle, Palette, Dumbbell, Dices, Music, PersonStanding, GraduationCap,
+  Shapes, SlidersHorizontal, LogOut,
 } from 'lucide-react'
 import { activitiesApi, authApi, categoriesApi, favoritesApi, usersApi } from './api/endpoints'
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from './api/client'
 import type { ActivityListItem, TaxonomyResponse, UserResponse } from './api/types'
-import {
-  activityType, categoryColor, categoryIcon, formatAge, formatDistance,
-  formatPrice, formatSeats, timelineHeight, timelineTop, toMinutes,
-} from './utils/format'
+import { activityType, formatAge, formatDistance, formatPrice, formatSeats } from './utils/format'
+import MapView from './components/MapView'
+import DirectionDialog from './components/DirectionDialog'
+import type { MapApi } from './components/MapView'
+import Thumb from './components/Thumb'
+import { Illustration, Logo } from './components/Decor'
 
 const CITIES = ['Санкт-Петербург', 'Москва']
 const DEFAULT_CITY = 'Санкт-Петербург'
 
-const CITY_BOUNDS: Record<string, [number, number, number, number]> = {
-  'Санкт-Петербург': [59.8, 60.2, 30.0, 30.6],
-  'Москва': [55.6, 55.95, 37.35, 37.85],
-}
-
 const WHEN_OPTIONS = [
-  { value: '', label: 'Любое время' },
   { value: 'today', label: 'Сегодня' },
-  { value: 'tonight', label: 'Сегодня вечером' },
   { value: 'tomorrow', label: 'Завтра' },
-  { value: 'weekend', label: 'На выходных' },
+  { value: 'range', label: 'По времени' },
 ]
+const cityDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' })
 
 const AGE_OPTIONS = [
-  { value: '', label: 'Любой возраст' },
-  { value: 'adults', label: 'Для взрослых' },
+  { value: '', label: 'Любой' },
   { value: 'kids', label: 'Для детей' },
+  { value: 'adults', label: 'Для взрослых (18+)' },
 ]
 
 const SORTS = [
@@ -40,16 +38,26 @@ const SORTS = [
   { value: 'price', label: 'Сначала дешевле' },
 ]
 
-type PositionedActivity = ActivityListItem & { x: number; y: number }
+const CATEGORY_ICONS: Record<string, ReactNode> = {
+  tvorchestvo: <Palette size={22} />,
+  sport: <Dumbbell size={22} />,
+  kluby: <Dices size={22} />,
+  tanci: <PersonStanding size={22} />,
+  muzyka: <Music size={22} />,
+  obrazovanie: <GraduationCap size={22} />,
+}
 
-function hashId(id: number): number {
-  let h = 2166136261
-  const s = String(id)
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return Math.abs(h)
+function catIcon(slug: string, size = 22): ReactNode {
+  const icon = CATEGORY_ICONS[slug]
+  return icon ?? <Shapes size={size} />
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const m10 = n % 10
+  const m100 = n % 100
+  if (m10 === 1 && m100 !== 11) return one
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few
+  return many
 }
 
 function LoginModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (u: UserResponse) => void }) {
@@ -77,106 +85,166 @@ function LoginModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (u
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="auth-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <button type="button" className="modal-close" onClick={onClose} aria-label="Закрыть"><X size={16} /></button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
         <b>Вход</b>
         <small>Войдите, чтобы сохранять избранное и бронировать занятия.</small>
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" required autoFocus />
         <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Пароль" type="password" required />
         {err && <div className="form-error">{err}</div>}
-        <button type="submit" className="auth-submit" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
+        <button type="submit" className="primary-btn" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
         <div className="auth-hint">Демо: demo@zanatiymore.ru / demo123</div>
       </form>
     </div>
   )
 }
 
+/** Select, оформленный как в макете: рамка + шеврон справа. */
+function SelectBox({ value, onChange, options, icon, disabled }: {
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string }[]
+  icon?: ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <label className={`select-box ${icon ? 'with-icon' : ''} ${disabled ? 'disabled' : ''}`}>
+      {icon}
+      <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <ChevronDown size={18} className="select-chevron" />
+    </label>
+  )
+}
+
 export default function App() {
-  const [categories, setCategories] = useState<TaxonomyResponse[]>([])
-  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [taxonomies, setTaxonomies] = useState<TaxonomyResponse[]>([])
   const [items, setItems] = useState<ActivityListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const [city, setCity] = useState(DEFAULT_CITY)
-  const [categoryId, setCategoryId] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [debouncedQ, setDebouncedQ] = useState('')
+  const [selectedCats, setSelectedCats] = useState<number[]>([])
+  const [subByCat, setSubByCat] = useState<Record<number, number[]>>({})
+  const [dialogId, setDialogId] = useState<number | null>(null)
+  const dialogCategory = taxonomies.find((item) => item.id === dialogId)
+  const [levelTag, setLevelTag] = useState('')
   const [age, setAge] = useState('')
   const [freeOnly, setFreeOnly] = useState(false)
   const [hasTrial, setHasTrial] = useState(false)
   const [allowsSingle, setAllowsSingle] = useState(false)
   const [hasSeats, setHasSeats] = useState(false)
-  const [when, setWhen] = useState('')
-  const [scheduleOnly, setScheduleOnly] = useState(false)
+  const [scheduleOn, setScheduleOn] = useState(false)
+  const [when, setWhen] = useState('today')
+  const [date, setDate] = useState('')
+  const [timeFrom, setTimeFrom] = useState('09:00')
+  const [timeTo, setTimeTo] = useState('18:00')
   const [sort, setSort] = useState('')
+  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
 
-  const [userLat, setUserLat] = useState<number | null>(null)
-  const [userLng, setUserLng] = useState<number | null>(null)
-  const [radiusKm, setRadiusKm] = useState(5)
-  const hasLocation = userLat != null && userLng != null
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
+  const [radiusKm] = useState(5)
 
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [showFilters, setShowFilters] = useState(false)
-  const [mobileList, setMobileList] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(() => window.innerWidth >= 1100)
+  const [map, setMap] = useState<MapApi | null>(null)
+  const mapRef = useRef<HTMLDivElement>(null)
+  const autoSelected = useRef(false)
 
   const [user, setUser] = useState<UserResponse | null>(null)
   const [authOpen, setAuthOpen] = useState(false)
+  const [userMenu, setUserMenu] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set())
   const [favBusy, setFavBusy] = useState<Set<number>>(new Set())
 
-  const topCategories = useMemo(
-    () => categories.filter((c) => c.type === 'CATEGORY' && c.parentId == null),
-    [categories],
-  )
-
-  // Загружаем категории
+  const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    categoriesApi.list()
-      .then((all) => setCategories(all.filter((c) => c.type === 'CATEGORY')))
-      .catch(() => {})
+    const t = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(t)
   }, [])
 
-  // Восстанавливаем сессию
+  const topCategories = useMemo(
+    () => taxonomies
+      .filter((c) => c.type === 'CATEGORY' && c.parentId == null)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
+    [taxonomies],
+  )
+  const childrenOf = (id: number) => taxonomies.filter((c) => c.type === 'CATEGORY' && c.parentId === id)
+  const beginnerTag = taxonomies.find((t) => t.type === 'TAG' && t.slug === 'dlya-novichkov')
+
+  useEffect(() => {
+    categoriesApi.list().then(setTaxonomies).catch(() => {})
+  }, [])
+
   useEffect(() => {
     if (!getAccessToken()) return
     usersApi.me().then(setUser).catch(() => clearTokens())
-    favoritesApi.list()
-      .then((list) => setFavoriteIds(new Set(list.map((i) => i.id))))
-      .catch(() => {})
+    loadFavorites()
   }, [])
 
-  // Дебаунс поиска
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 300)
     return () => clearTimeout(t)
   }, [q])
 
-  // Загружаем занятия по фильтрам
+  // Если выбрана подкатегория — фильтруем по ней, иначе по всей категории (бэкенд включает потомков)
+  const categoryIds = selectedCats.flatMap((id) => subByCat[id]?.length ? subByCat[id] : [id])
+  const categoryKey = categoryIds.join(',')
+  const sportOnly = selectedCats.length === 1 && topCategories.some(
+    (category) => category.id === selectedCats[0] && category.slug === 'sport',
+  )
+  const today = cityDate.format(now)
+  const byTime = scheduleOn && when === 'range'
+  const rangeError = !byTime ? ''
+    : !date || date < today ? 'Выберите сегодняшнюю или будущую дату'
+    : !timeFrom || !timeTo ? 'Укажите начало и конец диапазона'
+    : timeFrom >= timeTo ? 'Время окончания должно быть позже начала'
+    : ''
+  const scheduleDay = scheduleOn ? (byTime ? date : when) : undefined
+  const from = byTime ? timeFrom : undefined
+  const to = byTime ? timeTo : undefined
+
   useEffect(() => {
+    if (rangeError) {
+      setLoading(false)
+      setItems([])
+      setError('')
+      return
+    }
     let cancelled = false
     setLoading(true)
     setError('')
     activitiesApi.list({
       q: debouncedQ || undefined,
       city: city || undefined,
-      categoryIds: categoryId != null ? [categoryId] : undefined,
+      categoryIds: categoryIds.length ? categoryIds : undefined,
+      tagId: levelTag ? Number(levelTag) : undefined,
       age: age || undefined,
       freeOnly: freeOnly || undefined,
       hasTrial: hasTrial || undefined,
       allowsSingle: allowsSingle || undefined,
       hasSeats: hasSeats || undefined,
-      when: when || undefined,
+      when: scheduleDay,
+      timeFrom: from,
+      timeTo: to,
       sort: sort || undefined,
-      lat: hasLocation ? userLat : undefined,
-      lng: hasLocation ? userLng : undefined,
-      radiusKm: hasLocation ? radiusKm : undefined,
+      lat: userLocation?.[0],
+      lng: userLocation?.[1],
+      radiusKm: userLocation ? radiusKm : undefined,
       size: 300,
     })
       .then((res) => {
         if (cancelled) return
         setItems(res.items)
-        if (!res.items.some((i) => i.id === selectedId)) {
-          setSelectedId(res.items[0]?.id ?? null)
+        // При первой загрузке сразу показываем карточку занятия, у которого есть расписание на сегодня
+        if (!autoSelected.current && res.items.length) {
+          autoSelected.current = true
+          const today = (new Date().getDay() + 6) % 7
+          const withToday = res.items.find((i) => i.lat != null && i.schedule.some((s) => s.weekday === today))
+          setSelectedId((withToday ?? res.items[0]).id)
         }
       })
       .catch((e) => {
@@ -189,72 +257,63 @@ export default function App() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQ, city, categoryId, age, freeOnly, hasTrial, allowsSingle, hasSeats, when, sort, hasLocation, userLat, userLng, radiusKm])
+  }, [debouncedQ, city, categoryKey, levelTag, age, freeOnly, hasTrial, allowsSingle, hasSeats, scheduleDay, from, to, rangeError, today, sort, userLocation, radiusKm])
 
-  // Считаем количество занятий по категориям (только в рамках города)
-  useEffect(() => {
-    if (!topCategories.length) return
-    let cancelled = false
-    Promise.all([
-      activitiesApi.list({ city, size: 0 }),
-      ...topCategories.map((c) => activitiesApi.list({ city, categoryIds: [c.id], size: 0 })),
-    ])
-      .then(([all, ...cats]) => {
-        if (cancelled) return
-        const next: Record<string, number> = { all: all.total }
-        topCategories.forEach((c, i) => {
-          next[String(c.id)] = cats[i]?.total ?? 0
-        })
-        setCounts(next)
-      })
+  const filtered = useMemo(() => {
+    let list = items
+    if (scheduleOn) list = list.filter((i) => i.times.length > 0 || i.schedule.length > 0)
+    if (favoritesOnly) list = list.filter((i) => favoriteIds.has(i.id))
+    return list
+  }, [items, scheduleOn, favoritesOnly, favoriteIds])
+
+  const selected = filtered.find((i) => i.id === selectedId) ?? null
+
+  function loadFavorites() {
+    favoritesApi.list()
+      .then((list) => setFavoriteIds(new Set(list.map((i) => i.id))))
       .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [city, topCategories])
+  }
 
-  // Клиентский фильтр "только с расписанием" (нет отдельного параметра в API)
-  const filtered = useMemo(
-    () => (scheduleOnly ? items.filter((i) => i.times.length > 0) : items),
-    [items, scheduleOnly],
-  )
+  function toggleCategory(id: number) {
+    if (selectedCats.includes(id)) return removeCategory(id)
+    setSelectedCats((prev) => [...prev, id])
+    if (childrenOf(id).length) setDialogId(id)
+    setFiltersOpen(true)
+  }
 
-  // Проецируем lat/lng в проценты для макета карты
-  const positioned = useMemo<PositionedActivity[]>(() => {
-    const withCoords = filtered.filter((i) => i.lat != null && i.lng != null)
-    let minLat: number, maxLat: number, minLng: number, maxLng: number
-    if (withCoords.length) {
-      minLat = Math.min(...withCoords.map((i) => i.lat as number))
-      maxLat = Math.max(...withCoords.map((i) => i.lat as number))
-      minLng = Math.min(...withCoords.map((i) => i.lng as number))
-      maxLng = Math.max(...withCoords.map((i) => i.lng as number))
-    } else {
-      ;[minLat, maxLat, minLng, maxLng] = CITY_BOUNDS[city] ?? CITY_BOUNDS[DEFAULT_CITY]
-    }
-    const padLat = (maxLat - minLat) * 0.12 || 0.01
-    const padLng = (maxLng - minLng) * 0.12 || 0.01
-    minLat -= padLat
-    maxLat += padLat
-    minLng -= padLng
-    maxLng += padLng
-    const spanLat = maxLat - minLat
-    const spanLng = maxLng - minLng
-
-    return filtered.map((i) => {
-      let x: number, y: number
-      if (i.lat != null && i.lng != null) {
-        x = ((i.lng - minLng) / spanLng) * 100
-        y = ((maxLat - i.lat) / spanLat) * 100
-      } else {
-        const h = hashId(i.id)
-        x = 15 + (h % 70)
-        y = 15 + (Math.floor(h / 70) % 70)
-      }
-      return { ...i, x: Math.max(8, Math.min(92, x)), y: Math.max(8, Math.min(92, y)) }
+  function removeCategory(id: number) {
+    setSelectedCats((prev) => prev.filter((x) => x !== id))
+    setSubByCat((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      return next
     })
-  }, [filtered, city])
+  }
 
-  const active = positioned.find((p) => p.id === selectedId) ?? positioned[0]
+  function setDirections(id: number, values: number[]) {
+    setSubByCat((prev) => ({ ...prev, [id]: values }))
+  }
+
+  function resetFilters() {
+    setCity(DEFAULT_CITY)
+    setSort('')
+    setUserLocation(null)
+    setSelectedCats([])
+    setSubByCat({})
+    setLevelTag('')
+    setAge('')
+    setFreeOnly(false)
+    setHasTrial(false)
+    setAllowsSingle(false)
+    setHasSeats(false)
+    setScheduleOn(false)
+    setWhen('today')
+    setDate('')
+    setTimeFrom('09:00')
+    setTimeTo('18:00')
+    setQ('')
+    setFavoritesOnly(false)
+  }
 
   function locate() {
     if (!navigator.geolocation) {
@@ -263,20 +322,29 @@ export default function App() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setUserLat(pos.coords.latitude)
-        setUserLng(pos.coords.longitude)
-        setRadiusKm(5)
+        const loc: [number, number] = [pos.coords.latitude, pos.coords.longitude]
+        setUserLocation(loc)
         setSort('distance')
         setError('')
+        map?.setView(loc, 13)
       },
       () => setError('Не удалось определить местоположение. Разрешите доступ к геолокации.'),
     )
   }
 
   function clearLocation() {
-    setUserLat(null)
-    setUserLng(null)
+    setUserLocation(null)
     if (sort === 'distance') setSort('')
+  }
+
+  function showOnMap() {
+    if (window.innerWidth < 1100) setFiltersOpen(false)
+    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function selectFromList(id: number) {
+    setSelectedId(id)
+    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   async function toggleFavorite(id: number, e: ReactMouseEvent) {
@@ -285,6 +353,7 @@ export default function App() {
       setAuthOpen(true)
       return
     }
+    if (favBusy.has(id)) return
     setFavBusy((prev) => new Set(prev).add(id))
     try {
       if (favoriteIds.has(id)) {
@@ -309,278 +378,345 @@ export default function App() {
     }
   }
 
+  function toggleFavoritesOnly() {
+    if (!user) {
+      setAuthOpen(true)
+      return
+    }
+    setFavoritesOnly((v) => !v)
+  }
+
   function logout() {
     authApi.logout(getRefreshToken()).catch(() => {})
     clearTokens()
     setUser(null)
+    setUserMenu(false)
     setFavoriteIds(new Set())
+    setFavoritesOnly(false)
   }
 
-  const isOrganizer = user != null && (user.role === 'ORGANIZER' || user.role === 'ADMIN')
-
   function openOrganizer() {
-    if (isOrganizer) {
+    if (user && (user.role === 'ORGANIZER' || user.role === 'ADMIN')) {
       alert('Раздел для организаторов находится в разработке.')
       return
     }
     setAuthOpen(true)
   }
 
-  const now = new Date()
-  const nowMinutes = now.getHours() * 60 + now.getMinutes()
-  const nowVisible = nowMinutes >= 8 * 60 && nowMinutes <= 22 * 60
-  const nowTop = ((nowMinutes - 8 * 60) / (14 * 60)) * 100
+  const count = filtered.length
+  const foundLabel = `Найдено ${count} ${plural(count, 'занятие', 'занятия', 'занятий')}`
+  const extraChips = [
+    { label: 'Бесплатно', on: freeOnly, set: setFreeOnly },
+    { label: 'Пробное занятие', on: hasTrial, set: setHasTrial },
+    { label: 'Можно разово', on: allowsSingle, set: setAllowsSingle },
+    { label: 'Есть места', on: hasSeats, set: setHasSeats },
+  ]
 
-  const timelineSlots = useMemo(() => {
-    if (!active) return []
-    const slots = active.schedule.length
-      ? active.schedule
-      : active.times.map((t) => ({ id: 0, type: 'RECURRING' as const, weekday: null, date: null, startTime: t, endTime: '', seatsTotal: 0, seatsAvailable: 0 }))
-    return slots
-      .slice()
-      .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))
-      .slice(0, 5)
-  }, [active])
-
-  const upcoming = active ? active.times.slice(0, 3) : []
+  const activeFilters: { key: string; label: string; remove: () => void }[] = []
+  for (const id of selectedCats) {
+    const category = topCategories.find((item) => item.id === id)
+    if (!category) continue
+    activeFilters.push({ key: `category-${id}`, label: category.name, remove: () => removeCategory(id) })
+    const values = subByCat[id] ?? []
+    for (const child of childrenOf(id).filter((item) => values.includes(item.id))) {
+      activeFilters.push({
+        key: `direction-${child.id}`,
+        label: child.name,
+        remove: () => setDirections(id, values.filter((value) => value !== child.id)),
+      })
+    }
+  }
+  if (q.trim()) activeFilters.push({ key: 'query', label: `Поиск: ${q.trim()}`, remove: () => setQ('') })
+  if (city !== DEFAULT_CITY) activeFilters.push({ key: 'city', label: city, remove: () => setCity(DEFAULT_CITY) })
+  if (age) activeFilters.push({ key: 'age', label: AGE_OPTIONS.find((o) => o.value === age)!.label, remove: () => setAge('') })
+  if (levelTag) activeFilters.push({ key: 'level', label: 'Для новичков', remove: () => setLevelTag('') })
+  for (const chip of extraChips) {
+    if (chip.on) activeFilters.push({ key: chip.label, label: chip.label, remove: () => chip.set(false) })
+  }
+  if (scheduleOn) {
+    const label = byTime
+      ? rangeError || `${date.split('-').reverse().join('.')} · ${timeFrom}–${timeTo}`
+      : when === 'today' ? 'Сегодня' : 'Завтра'
+    activeFilters.push({ key: 'schedule', label, remove: () => setScheduleOn(false) })
+  }
+  if (favoritesOnly) activeFilters.push({ key: 'favorites', label: 'Избранное', remove: () => setFavoritesOnly(false) })
+  if (userLocation) activeFilters.push({ key: 'location', label: `Рядом · ${radiusKm} км`, remove: clearLocation })
+  if (sort) activeFilters.push({ key: 'sort', label: SORTS.find((o) => o.value === sort)!.label, remove: () => setSort('') })
 
   return (
     <div className="app">
+      {dialogCategory && (
+        <DirectionDialog
+          category={dialogCategory}
+          directions={childrenOf(dialogCategory.id)}
+          selected={subByCat[dialogCategory.id] ?? []}
+          onChange={(ids) => setDirections(dialogCategory.id, ids)}
+          onClose={() => setDialogId(null)}
+        />
+      )}
       <header className="topbar">
-        <div className="brand"><div className="brand-mark">✳</div><span>занятия<span className="brand-dot">.</span></span></div>
-        <div className="location">
-          <MapPin size={16} />
-          <select className="location-select" value={city} onChange={(e) => setCity(e.target.value)} aria-label="Город">
+        <a className="brand" href="/" onClick={(e) => { e.preventDefault(); resetFilters() }}>
+          <Logo />
+          <span>Занятия<br />и кружки</span>
+        </a>
+        <label className="search">
+          <Search size={22} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по занятиям, клубам и секциям..." />
+          {q && <button className="search-clear" onClick={() => setQ('')} aria-label="Очистить"><X size={16} /></button>}
+        </label>
+        <label className="city">
+          <MapPin size={20} fill="currentColor" stroke="#fff" />
+          <select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Город">
             {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <ChevronDown size={14} />
-        </div>
-        <div className="top-actions">
-          <button className="text-button" onClick={openOrganizer}>Для организаторов</button>
-          {user ? (
-            <div className="user-actions">
-              <span className="user-name">{user.firstName || user.email}</span>
-              <button className="login" onClick={logout}>Выйти</button>
+          <ChevronDown size={16} />
+        </label>
+        <button
+          className={`round-btn ${favoritesOnly ? 'active' : ''}`}
+          onClick={toggleFavoritesOnly}
+          title="Избранное"
+          aria-label="Избранное"
+        >
+          <Heart size={26} fill={favoritesOnly ? 'currentColor' : 'none'} />
+        </button>
+        <div className="user-wrap">
+          <button
+            className="avatar-btn"
+            onClick={() => (user ? setUserMenu((v) => !v) : setAuthOpen(true))}
+            title={user ? (user.firstName || user.email) : 'Войти'}
+            aria-label="Профиль"
+          >
+            {user ? (user.firstName || user.email).charAt(0).toUpperCase() : <UserRound size={26} />}
+          </button>
+          {userMenu && user && (
+            <div className="user-menu">
+              <b>{user.firstName || user.email}</b>
+              <small>{user.email}</small>
+              <button onClick={logout}><LogOut size={15} /> Выйти</button>
             </div>
-          ) : (
-            <button className="login" onClick={() => setAuthOpen(true)}>Войти</button>
           )}
         </div>
-        <button className="mobile-menu" onClick={() => setAuthOpen(true)} aria-label="Меню"><Menu /></button>
       </header>
 
-      <main>
-        <section className="intro">
-          <div>
-            <div className="eyebrow">НАЙДИ СВОЁ</div>
-            <h1>Чем займёмся сегодня?</h1>
-            <p>Кружки, тренировки и интересные люди рядом с тобой.</p>
-          </div>
-          <button className="organizer" onClick={openOrganizer}><Plus size={17} /> Добавить занятие</button>
-        </section>
-
-        <div className="searchbar">
-          <Search size={19} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Например, гончарное дело, хоккей, мафия..." />
-          <button onClick={() => setShowFilters(!showFilters)} className="filter-toggle"><SlidersHorizontal size={17} /> Фильтры</button>
-        </div>
-
-        {error && <div className="error-banner"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}
-
-        <div className="workspace">
-          <aside className="sidebar">
-            <div className="side-heading">НАПРАВЛЕНИЯ <span>Выбрать</span></div>
+      <div className={`layout ${filtersOpen ? '' : 'no-filters'}`}>
+        <nav className="sidenav">
+          <button
+            className={`nav-item ${selectedCats.length === 0 ? 'chosen' : ''}`}
+            onClick={() => { setSelectedCats([]); setSubByCat({}) }}
+          >
+            <LayoutGrid size={22} /><span>Все категории</span>
+          </button>
+          {topCategories.map((c) => (
             <button
-              className={`category ${categoryId == null ? 'chosen' : ''}`}
-              onClick={() => setCategoryId(null)}
+              key={c.id}
+              className={`nav-item ${selectedCats.includes(c.id) ? 'chosen' : ''}`}
+              onClick={() => toggleCategory(c.id)}
             >
-              <span className="cat-icon">✦</span>Все занятия
-              <span className="cat-count">{counts.all ?? '…'}</span>
+              {catIcon(c.slug)}<span>{c.name}</span>
             </button>
-            {topCategories.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
-                className={`category ${categoryId === c.id ? 'chosen' : ''}`}
-              >
-                <span className="cat-icon">{c.icon ?? '✦'}</span>{c.name}
-                <span className="cat-count">{counts[String(c.id)] ?? '…'}</span>
-              </button>
+          ))}
+          <div className="nav-divider" />
+          <div className="nav-links">
+            <a href="#" onClick={(e) => e.preventDefault()}>О проекте</a>
+            <a href="#" onClick={(e) => e.preventDefault()}>Помощь</a>
+            <a href="#" onClick={(e) => { e.preventDefault(); openOrganizer() }}>Добавить секцию<br />или клуб</a>
+          </div>
+          <Illustration />
+        </nav>
+
+        {filtersOpen && <div className="filters-backdrop" onClick={() => setFiltersOpen(false)} />}
+        <aside className={`filters ${filtersOpen ? 'open' : ''}`}>
+          <div className="filters-head">
+            <h2>Фильтры</h2>
+            <button className="link-btn" onClick={resetFilters}>Сбросить</button>
+            <button className="icon-btn" onClick={() => setFiltersOpen(false)} aria-label="Скрыть фильтры"><X size={22} /></button>
+          </div>
+
+          <div className="chips active-filters" role="group" aria-label="Применённые фильтры">
+            {!activeFilters.length && <span className="muted">Фильтры не выбраны</span>}
+            {activeFilters.map(({ key, label, remove }) => (
+              <span key={key} className="chip">
+                <span>{label}</span>
+                <button onClick={remove} aria-label={`Убрать ${label}`}><X size={15} /></button>
+              </span>
             ))}
-            <div className="side-divider" />
-            <div className="side-heading">ВОЗРАСТ</div>
-            <select value={age} onChange={(e) => setAge(e.target.value)}>
-              {AGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            <div className="side-heading price-heading">СТОИМОСТЬ</div>
-            <div className="price-row">
-              <button className={`chip ${!freeOnly ? 'active' : ''}`} onClick={() => setFreeOnly(false)}>Любая</button>
-              <button className={`chip ${freeOnly ? 'active' : ''}`} onClick={() => setFreeOnly(true)}>Бесплатно</button>
+          </div>
+
+          <h3 className="section-title">{sportOnly ? 'Секции и фильтры' : 'Занятия и фильтры'}</h3>
+
+          {selectedCats.map((id) => {
+            const c = topCategories.find((x) => x.id === id)
+            if (!c) return null
+            const count = subByCat[id]?.length ?? 0
+            if (!childrenOf(id).length) return null
+            return (
+              <button key={id} className="group-head direction-trigger" aria-haspopup="dialog" onClick={() => setDialogId(id)}>
+                <span className="group-icon">{catIcon(c.slug, 20)}</span>
+                <span>
+                  <b>{c.name}</b>
+                  <small>{count ? `Выбрано направлений: ${count}` : 'Все направления'}</small>
+                </span>
+                <ChevronDown size={18} />
+              </button>
+            )
+          })}
+
+          <div className="filter-group plain">
+            <div className="field-label">Уровень подготовки</div>
+            <SelectBox
+              value={levelTag}
+              onChange={setLevelTag}
+              options={[{ value: '', label: 'Любой' }, ...(beginnerTag ? [{ value: String(beginnerTag.id), label: 'Для новичков' }] : [])]}
+            />
+            <div className="field-label">Возраст</div>
+            <SelectBox value={age} onChange={setAge} options={AGE_OPTIONS} />
+            <div className="field-label">Дополнительно</div>
+            <div className="toggle-chips">
+              {extraChips.map((ch) => (
+                <button key={ch.label} className={ch.on ? 'on' : ''} onClick={() => ch.set(!ch.on)}>{ch.label}</button>
+              ))}
             </div>
-            <button className="more-filters" onClick={() => setShowFilters(!showFilters)}>Все фильтры <ChevronDown size={15} /></button>
-            {showFilters && (
-              <div className="extra-filters">
-                <label><input type="checkbox" checked={hasTrial} onChange={(e) => setHasTrial(e.target.checked)} /> Есть пробное занятие</label>
-                <label><input type="checkbox" checked={allowsSingle} onChange={(e) => setAllowsSingle(e.target.checked)} /> Можно разово</label>
-                <label><input type="checkbox" checked={hasSeats} onChange={(e) => setHasSeats(e.target.checked)} /> Есть свободные места</label>
+          </div>
+
+          <div className="schedule-toggle">
+            <button
+              role="switch"
+              aria-checked={scheduleOn}
+              aria-labelledby="schedule-label"
+              className={`switch ${scheduleOn ? 'on' : ''}`}
+              onClick={() => setScheduleOn((v) => !v)}
+              id="schedule-switch"
+            ><i /></button>
+            <label id="schedule-label" htmlFor="schedule-switch">Фильтровать по расписанию</label>
+          </div>
+          {scheduleOn && (
+            <div className="schedule-options">
+              <div className="toggle-chips" role="group" aria-label="Когда">
+                {WHEN_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    aria-pressed={when === value}
+                    className={when === value ? 'on' : ''}
+                    onClick={() => {
+                      if (value === 'range' && !date) setDate(today)
+                      setWhen(value)
+                    }}
+                  >{label}</button>
+                ))}
               </div>
+              {byTime && (
+                <div className="schedule-range">
+                  <label>Дата<input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+                  <label>С<input type="time" value={timeFrom} onChange={(e) => setTimeFrom(e.target.value)} /></label>
+                  <label>До<input type="time" value={timeTo} onChange={(e) => setTimeTo(e.target.value)} /></label>
+                  {rangeError && <span role="alert">{rangeError}</span>}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button className="primary-btn show-btn" disabled={!!rangeError} onClick={showOnMap}>
+            Показать на карте ({count})
+          </button>
+        </aside>
+
+        <main className="content">
+          {error && <div className="error-banner"><span>{error}</span><button onClick={() => setError('')}><X size={16} /></button></div>}
+
+          <div className="map-wrap" ref={mapRef}>
+            <MapView
+              items={filtered}
+              selected={selected}
+              onSelect={setSelectedId}
+              city={city}
+              now={now}
+              scheduleLabel={scheduleDay === 'tomorrow' ? 'на завтра' : byTime && date !== today ? `на ${date.split('-').reverse().join('.')}` : undefined}
+              userLocation={userLocation}
+              radiusKm={radiusKm}
+              isFavorite={(id) => favoriteIds.has(id)}
+              onToggleFavorite={toggleFavorite}
+              onReady={setMap}
+            />
+            {!filtersOpen && (
+              <button className="filters-fab" onClick={() => setFiltersOpen(true)}>
+                <SlidersHorizontal size={18} /> Фильтры
+              </button>
             )}
-          </aside>
+            {loading && <div className="map-loading"><LoaderCircle size={18} className="spin" /> Загружаем…</div>}
+            {userLocation && (
+              <button className="loc-chip" onClick={clearLocation}>Рядом со мной · {radiusKm} км <X size={14} /></button>
+            )}
+            <div className="map-controls">
+              <div className="zoom">
+                <button onClick={() => map?.zoomIn()} aria-label="Приблизить"><Plus size={28} /></button>
+                <button onClick={() => map?.zoomOut()} aria-label="Отдалить"><Minus size={28} /></button>
+              </div>
+              <button className="locate" onClick={locate} aria-label="Моё местоположение"><Navigation size={24} fill="currentColor" /></button>
+            </div>
+          </div>
 
           <section className="results">
             <div className="results-head">
-              <div>
-                <strong>{filtered.length} занятий</strong>
-                <span> {hasLocation ? `рядом с вами · ${radiusKm} км` : 'рядом с вами'}</span>
-                {hasLocation && <button className="clear-loc" onClick={clearLocation} title="Сбросить местоположение">×</button>}
+              <h2>{foundLabel}</h2>
+              <label className="sort">
+                <span>Сортировка:</span>
+                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                  {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+                <ChevronDown size={16} />
+              </label>
+              <div className="view-toggle">
+                <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="Плиткой"><LayoutGrid size={22} /></button>
+                <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} aria-label="Списком"><List size={22} /></button>
               </div>
-              <select className="sort-select" value={sort} onChange={(e) => setSort(e.target.value)}>
-                {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
             </div>
 
-            <div className="category-pills">
-              {topCategories.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
-                  className={categoryId === c.id ? 'pill selected' : 'pill'}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-
-            <div className="map">
-              <div className="map-label"><MapPin size={14} /> {hasLocation ? 'Рядом со мной' : `Центр ${city === 'Москва' ? 'Москвы' : 'Санкт-Петербурга'}`}</div>
-              <div className="map-grid" />
-              <svg className="roads" viewBox="0 0 700 520" preserveAspectRatio="none"><path d="M-20 100 C150 130 210 30 380 90 S580 190 730 110 M-20 330 C120 280 230 360 360 290 S560 280 730 350 M170 -20 C210 100 160 210 250 300 S340 430 330 550 M500 -20 C460 100 530 180 480 280 S470 430 560 550" /><path d="M-20 220 C180 180 250 230 390 200 S560 180 730 230 M80 -20 C120 130 70 240 120 360 S180 450 170 550" className="minor-road" /></svg>
-              <div className="river river-one" /><div className="river river-two" />
-              {loading && <div className="map-loading"><Loader2 size={18} className="spin" /> Загружаем…</div>}
-              {positioned.map((p) => (
-                <button
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%`, '--pin': categoryColor(p.color) } as CSSProperties}
-                  className={`map-pin ${selectedId === p.id ? 'pin-active' : ''}`}
-                  onClick={() => setSelectedId(p.id)}
-                >
-                  <span className="pin-dot" />
-                  <span className="pin-price">{formatPrice(p.price)}</span>
-                </button>
-              ))}
-              {active && (
-                <div className="map-popover" style={{ left: `${Math.min(Math.max(active.x, 20), 70)}%`, top: `${Math.min(Math.max(active.y - 13, 12), 65)}%` }}>
-                  <button className="popover-close" onClick={() => setSelectedId(null)}><X size={13} /></button>
-                  <b>{active.title}</b>
-                  <small>{active.address ? `${active.address} · ` : ''}{formatDistance(active.distanceKm) ?? city}</small>
-                  <div className="popover-times">{active.times.slice(0, 3).map((t) => <span key={t}>{t}</span>)}</div>
-                </div>
-              )}
-              <button className="locate" onClick={locate} title="Рядом со мной"><LocateFixed size={18} /></button>
-              <div className="map-zoom"><button>+</button><button>−</button></div>
-              <div className="map-credit">Карта — демонстрационный макет</div>
-            </div>
-
-            <div className="list-heading"><strong>Подходящие занятия</strong><span>Показано на карте</span></div>
             {loading && filtered.length === 0 ? (
-              <div className="loading"><Loader2 size={18} className="spin" /> Загружаем занятия…</div>
+              <div className="empty"><LoaderCircle size={18} className="spin" /> Загружаем занятия…</div>
             ) : filtered.length === 0 ? (
-              <div className="loading">Ничего не найдено. Попробуйте изменить фильтры.</div>
+              <div className="empty">Ничего не найдено. Попробуйте изменить фильтры.</div>
             ) : (
-              <div className="cards">
-                {filtered.map((p) => (
-                  <article key={p.id} onClick={() => setSelectedId(p.id)} className={`place-card ${selectedId === p.id ? 'card-active' : ''}`}>
-                    <div className="place-color" style={{ background: categoryColor(p.color) }}>{categoryIcon(p)}</div>
-                    <div className="place-info">
-                      <div className="place-top">
-                        <span className="place-type">{activityType(p)}</span>
-                        <button className={`heart ${favoriteIds.has(p.id) ? 'fav' : ''}`} onClick={(e) => toggleFavorite(p.id, e)} disabled={favBusy.has(p.id)} aria-label="В избранное">
-                          <Heart size={16} fill={favoriteIds.has(p.id) ? 'currentColor' : 'none'} />
-                        </button>
+              <div className={view === 'grid' ? 'cards' : 'rows'}>
+                {filtered.map((a) => (
+                  <article
+                    key={a.id}
+                    className={`card ${selectedId === a.id ? 'active' : ''}`}
+                    onClick={() => selectFromList(a.id)}
+                  >
+                    <div className="card-media">
+                      <Thumb activity={a} />
+                      <button
+                        className={`card-heart ${favoriteIds.has(a.id) ? 'fav' : ''}`}
+                        onClick={(e) => toggleFavorite(a.id, e)}
+                        disabled={favBusy.has(a.id)}
+                        aria-label="В избранное"
+                      >
+                        <Heart size={24} fill={favoriteIds.has(a.id) ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+                    <div className="card-body">
+                      <div className="card-type">{activityType(a)}</div>
+                      <b className="card-title">{a.title}</b>
+                      <div className="card-meta">
+                        <MapPin size={14} />
+                        <span>{[formatDistance(a.distanceKm), a.address ?? a.organizationName].filter(Boolean).join(' · ')}</span>
                       </div>
-                      <b>{p.title}</b>
-                      <div className="place-meta">
-                        <span><MapPin size={13} />{p.address ?? p.organizationName}</span>
-                        <span><Users size={13} />{formatAge(p)}</span>
+                      <div className="card-foot">
+                        <span className="price">{formatPrice(a.price)}</span>
+                        <span className="tag">{formatAge(a)}</span>
+                        {a.seatsAvailable > 0 && <span className="tag green">{formatSeats(a.seatsAvailable)}</span>}
                       </div>
-                      <div className="place-bottom">
-                        <span className="place-price">{formatPrice(p.price)}</span>
-                        <span className="available">{formatSeats(p.seatsAvailable)}</span>
-                      </div>
+                      {a.times.length > 0 && (
+                        <div className="card-times">{a.times.slice(0, 4).map((t) => <span key={t}>{t}</span>)}</div>
+                      )}
                     </div>
                   </article>
                 ))}
               </div>
             )}
           </section>
-
-          <aside className="schedule-panel">
-            <div className="schedule-title">
-              <div><strong>Расписание</strong><small>Проверить свободное время</small></div>
-              <button className={`switch ${scheduleOnly ? 'on' : ''}`} onClick={() => setScheduleOnly(!scheduleOnly)}><i /></button>
-            </div>
-            <div className="schedule-select">
-              <CalendarDays size={15} />
-              <select value={when} onChange={(e) => setWhen(e.target.value)}>
-                {WHEN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <ChevronDown size={14} />
-            </div>
-            <div className="timeline-heading"><span>ВРЕМЯ</span><span>ЗАНЯТИЯ</span></div>
-            <div className="timeline">
-              <div className="hours">{['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'].map((t) => <span key={t}>{t}</span>)}</div>
-              <div className="track">
-                {nowVisible && <div className="now-line" style={{ top: `${nowTop}%` }}><i />Сейчас</div>}
-                {active ? (
-                  timelineSlots.map((s, idx) => {
-                    const color = categoryColor(active.color)
-                    return (
-                      <div
-                        key={`${s.id}-${idx}`}
-                        className="event"
-                        style={{
-                          top: `${timelineTop(s.startTime)}%`,
-                          height: `${timelineHeight(s.startTime, s.endTime || s.startTime)}%`,
-                          backgroundColor: `${color}1f`,
-                          color,
-                        }}
-                      >
-                        <b>{activityType(active)}</b>
-                        <small>{s.startTime}{s.endTime ? ` – ${s.endTime}` : ''}</small>
-                      </div>
-                    )
-                  })
-                ) : (
-                  <div className="timeline-empty">Нет данных</div>
-                )}
-              </div>
-            </div>
-            <div className="schedule-note"><Clock3 size={15} /><span>Включите фильтр, чтобы видеть только занятия в выбранное время.</span></div>
-            <div className="nearby-title">БЛИЖАЙШИЕ ЗАНЯТИЯ</div>
-            {active ? (
-              upcoming.length ? upcoming.map((t, i) => (
-                <div className="upcoming" key={t}>
-                  <div className="upcoming-time">{t}</div>
-                  <div><b>{activityType(active)}</b><small>{i === 0 ? 'Ближайшее занятие' : 'Есть свободные места'}</small></div>
-                  <span className="seat-dot" />
-                </div>
-              )) : (
-                <div className="empty-note">Расписание не заполнено</div>
-              )
-            ) : (
-              <div className="empty-note">Выберите занятие</div>
-            )}
-          </aside>
-        </div>
-      </main>
-
-      <nav className="mobile-nav">
-        <button className="nav-active">⌕<span>Поиск</span></button>
-        <button onClick={() => setAuthOpen(true)}>♡<span>Избранное</span></button>
-        <button>◷<span>Расписание</span></button>
-        <button onClick={() => setAuthOpen(true)}>☻<span>Профиль</span></button>
-      </nav>
-      <button className="mobile-results" onClick={() => setMobileList(!mobileList)}>{mobileList ? 'Скрыть список' : `Показать ${filtered.length} занятий`} <ChevronDown size={16} /></button>
+        </main>
+      </div>
 
       {authOpen && (
         <LoginModal
@@ -588,9 +724,7 @@ export default function App() {
           onSuccess={(u) => {
             setUser(u)
             setAuthOpen(false)
-            favoritesApi.list()
-              .then((list) => setFavoriteIds(new Set(list.map((i) => i.id))))
-              .catch(() => {})
+            loadFavorites()
           }}
         />
       )}

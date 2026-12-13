@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -42,6 +43,8 @@ bin/
 ### Node / Frontend ###
 frontend/node_modules/
 frontend/dist/
+frontend/**/.env.local
+frontend/**/.env.*.local
 
 ### Mac OS ###
 .DS_Store
