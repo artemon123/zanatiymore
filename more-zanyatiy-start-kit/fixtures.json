@@ -1,0 +1,420 @@
+{
+  "fixture_version": "0.1",
+  "timezone": "Europe/Moscow",
+  "frozen_now": "2026-12-15T18:30:00+03:00",
+  "notes": "Synthetic dates and precomputed straight-line distances from a single search origin; not venue coordinates. admission_example is a test-only facet. Missing age and price are unknown; overrides apply only to the case that declares them. Search intervals are half-open, and stated last-admission minute is treated as inclusive for these fixtures. No ticket inventory is implied.",
+  "venues": {
+    "clay": {
+      "distance_m": 1200
+    },
+    "court": {
+      "distance_m": 1400
+    },
+    "near_rink": {
+      "distance_m": 1000
+    },
+    "far_rink": {
+      "distance_m": 6000
+    },
+    "exhibit": {
+      "distance_m": 1500
+    },
+    "museum": {
+      "distance_m": 1300
+    },
+    "club": {
+      "distance_m": 900
+    }
+  },
+  "cards": {
+    "V": {
+      "subcategory": "volleyball",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "published"
+    },
+    "C": {
+      "subcategory": "masterclass",
+      "age_min": 12,
+      "price_kind": "fixed",
+      "price_rub": 1800,
+      "price_unit": "person",
+      "status": "published"
+    },
+    "H": {
+      "subcategory": "hockey",
+      "age_min": 18,
+      "price_kind": "unknown",
+      "status": "published"
+    },
+    "X": {
+      "subcategory": "exhibition",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "published"
+    },
+    "T": {
+      "subcategory": "admission_example",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "published"
+    },
+    "U": {
+      "subcategory": "club",
+      "age_min": null,
+      "price_kind": "unknown",
+      "schedule_unknown": true,
+      "venue_id": "club",
+      "status": "published"
+    },
+    "B": {
+      "subcategory": "theater",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "published"
+    },
+    "D": {
+      "subcategory": "excursion",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "draft"
+    },
+    "A": {
+      "subcategory": "drawing",
+      "age_min": null,
+      "price_kind": "unknown",
+      "status": "published"
+    }
+  },
+  "sessions": {
+    "V01": {
+      "card_id": "V",
+      "venue_id": "court",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T19:00:00+03:00",
+      "ends_at": "2026-12-15T20:30:00+03:00",
+      "status": "scheduled"
+    },
+    "C01": {
+      "card_id": "C",
+      "venue_id": "clay",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T19:00:00+03:00",
+      "ends_at": "2026-12-15T20:30:00+03:00",
+      "status": "scheduled"
+    },
+    "H01": {
+      "card_id": "H",
+      "venue_id": "near_rink",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-16T19:00:00+03:00",
+      "ends_at": "2026-12-16T20:30:00+03:00",
+      "status": "scheduled"
+    },
+    "H02": {
+      "card_id": "H",
+      "venue_id": "far_rink",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T19:15:00+03:00",
+      "ends_at": "2026-12-15T20:45:00+03:00",
+      "status": "scheduled"
+    },
+    "X01": {
+      "card_id": "X",
+      "venue_id": "exhibit",
+      "mode": "open_window",
+      "starts_at": "2026-12-15T10:00:00+03:00",
+      "ends_at": "2026-12-15T20:00:00+03:00",
+      "status": "scheduled",
+      "last_admission_at": "2026-12-15T19:30:00+03:00"
+    },
+    "T01": {
+      "card_id": "T",
+      "venue_id": "museum",
+      "mode": "timed_entry",
+      "starts_at": "2026-12-15T20:00:00+03:00",
+      "ends_at": "2026-12-15T21:00:00+03:00",
+      "status": "scheduled"
+    },
+    "B01": {
+      "card_id": "B",
+      "venue_id": "museum",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T19:30:00+03:00",
+      "ends_at": "2026-12-15T21:10:00+03:00",
+      "status": "scheduled"
+    },
+    "D01": {
+      "card_id": "D",
+      "venue_id": "museum",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T19:00:00+03:00",
+      "ends_at": "2026-12-15T20:30:00+03:00",
+      "status": "scheduled"
+    },
+    "A01": {
+      "card_id": "A",
+      "venue_id": "club",
+      "mode": "fixed_start",
+      "starts_at": "2026-12-15T18:00:00+03:00",
+      "ends_at": "2026-12-15T19:30:00+03:00",
+      "status": "scheduled"
+    }
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "query": {
+        "subcategories": [
+          "volleyball",
+          "masterclass"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "C01",
+        "V01"
+      ],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S02",
+      "query": {
+        "subcategories": [
+          "hockey"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S03",
+      "query": {
+        "subcategories": [
+          "hockey"
+        ],
+        "radius_m": 10000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "H02"
+      ],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S04",
+      "query": {
+        "subcategories": [
+          "exhibition",
+          "admission_example"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "X01"
+      ],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S05",
+      "query": {
+        "subcategories": [
+          "exhibition",
+          "admission_example"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T19:45:00+03:00",
+        "until": "2026-12-15T20:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "T01"
+      ],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S06",
+      "query": {
+        "subcategories": [
+          "club"
+        ],
+        "radius_m": 2000
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": [
+        "U"
+      ]
+    },
+    {
+      "id": "S07",
+      "query": {
+        "subcategories": [
+          "club"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S08",
+      "query": {
+        "subcategories": [
+          "volleyball",
+          "masterclass"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "C01"
+      ],
+      "expected_unscheduled_card_ids": [],
+      "overrides": {
+        "replace_sessions": {
+          "V01": {
+            "card_id": "V",
+            "venue_id": "court",
+            "mode": "fixed_start",
+            "starts_at": "2026-12-15T19:00:00+03:00",
+            "ends_at": "2026-12-15T20:30:00+03:00",
+            "status": "cancelled"
+          }
+        }
+      }
+    },
+    {
+      "id": "S09",
+      "query": {
+        "subcategories": [
+          "volleyball",
+          "masterclass"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "V01"
+      ],
+      "expected_unscheduled_card_ids": [],
+      "overrides": {
+        "replace_sessions": {
+          "C01": {
+            "card_id": "C",
+            "venue_id": "clay",
+            "mode": "fixed_start",
+            "starts_at": "2026-12-15T19:00:00+03:00",
+            "ends_at": "2026-12-15T20:30:00+03:00",
+            "status": "cancelled"
+          }
+        },
+        "add_sessions": {
+          "C02": {
+            "card_id": "C",
+            "venue_id": "far_rink",
+            "mode": "fixed_start",
+            "starts_at": "2026-12-15T19:15:00+03:00",
+            "ends_at": "2026-12-15T20:30:00+03:00",
+            "status": "scheduled",
+            "rescheduled_from": "C01"
+          }
+        }
+      }
+    },
+    {
+      "id": "S10",
+      "query": {
+        "subcategories": [
+          "theater"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S11",
+      "query": {
+        "subcategories": [
+          "volleyball",
+          "masterclass"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00",
+        "age": 11
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S12",
+      "query": {
+        "subcategories": [
+          "volleyball",
+          "masterclass"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00",
+        "price_kind": "free"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S13",
+      "query": {
+        "subcategories": [
+          "excursion"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S14",
+      "query": {
+        "subcategories": [
+          "masterclass"
+        ],
+        "radius_m": 1200,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [
+        "C01"
+      ],
+      "expected_unscheduled_card_ids": []
+    },
+    {
+      "id": "S15",
+      "query": {
+        "subcategories": [
+          "drawing"
+        ],
+        "radius_m": 2000,
+        "from": "2026-12-15T18:30:00+03:00",
+        "until": "2026-12-15T19:30:00+03:00"
+      },
+      "expected_session_ids": [],
+      "expected_unscheduled_card_ids": []
+    }
+  ]
+}

@@ -295,10 +295,8 @@ body:has(.direction-dialog[open]) { overflow: hidden; }
   gap: 6px; padding: 20px; text-align: center; background: #f1f0f7; color: var(--muted); font-size: 14px;
 }
 .map-message b { color: var(--text); font-size: 16px; }
-.map-warning {
-  position: absolute; z-index: 560; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: calc(100% - 32px);
-  background: #fff7e6; color: #8a5a00; border: 1px solid #f5d999; border-radius: 10px; padding: 7px 12px; font-size: 13px;
-}
+
+
 .popup-card { padding: 16px 18px 14px; font-size: 15px; color: var(--text); }
 .popup-head { display: flex; gap: 18px; align-items: flex-start; }
 .popup-thumb { width: 140px; height: 100px; border-radius: 10px; flex-shrink: 0; }

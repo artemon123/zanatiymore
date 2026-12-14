@@ -2,6 +2,7 @@
 # Build and run the frontend (Vite + React) locally.
 # Backend must be running (run-backend.ps1) and reachable via BACKEND_URL.
 # The built bundle is served by `vite preview`; port is set via FRONTEND_PORT (default 8081).
+param([string]$YandexMapsApiKey = $env:VITE_YANDEX_MAPS_API_KEY)
 $ErrorActionPreference = "Stop"
 
 $root = $PSScriptRoot
@@ -20,8 +21,15 @@ if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
     throw "npm is required but not found. Install Node.js from https://nodejs.org"
 }
 
+$previousKey = $env:VITE_YANDEX_MAPS_API_KEY
 Push-Location $frontendDir
 try {
+    $env:VITE_YANDEX_MAPS_API_KEY = $null
+    if ($YandexMapsApiKey -match '^\s*(github_pat_|gh[pousr]_)') {
+        Write-Warning "Yandex Maps: GitHub token rejected. Checking local Vite settings."
+    } elseif (-not [string]::IsNullOrWhiteSpace($YandexMapsApiKey)) {
+        $env:VITE_YANDEX_MAPS_API_KEY = $YandexMapsApiKey.Trim()
+    }
     if (-not (Test-Path "node_modules/.bin/vite.cmd")) {
         Write-Host "==> Installing frontend dependencies (npm install)..."
         npm.cmd install --no-audit --no-fund
@@ -43,5 +51,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Vite preview failed. Check FRONTEND_PORT." }
 }
 finally {
+    $env:VITE_YANDEX_MAPS_API_KEY = $previousKey
     Pop-Location
 }

@@ -2,7 +2,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isPreview }) => {
   const githubToken = /^\s*(github_pat_|gh[pousr]_)/i
   if (githubToken.test(process.env.VITE_YANDEX_MAPS_API_KEY ?? '')) {
     delete process.env.VITE_YANDEX_MAPS_API_KEY
@@ -15,11 +15,17 @@ export default defineConfig(({ mode }) => {
     process.env.VITE_YANDEX_MAPS_API_KEY = ''
     console.warn('Ignoring GitHub token in Maps configuration. Remove it from the local env file.')
   } else if (!mapsKey) {
-    console.warn('Yandex Maps key missing. Set VITE_YANDEX_MAPS_API_KEY in .env.local before building.')
+    console.warn('Yandex Maps key missing. Set VITE_YANDEX_MAPS_API_KEY in PowerShell or .env.local before building.')
+  } else if (!isPreview) {
+    const source = process.env.VITE_YANDEX_MAPS_API_KEY?.trim() ? 'process environment' : 'Vite env file'
+    console.info(`Yandex Maps: key loaded from ${source}.`)
   }
   const target =
     process.env.VITE_API_PROXY_TARGET || env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
   const proxy = {
+    '/spb/zanyatiya/': { target },
+    '/sitemap.xml': { target },
+    '/sea-media/': { target },
     '/api': {
       target,
       changeOrigin: true,

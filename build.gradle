@@ -51,6 +51,10 @@ test {
     useJUnitPlatform()
 }
 
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 tasks.named('bootJar') {
     from('LICENSE') { into 'META-INF' }
 }
