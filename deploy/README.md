@@ -3,7 +3,7 @@
 Папка `deploy/` содержит всё для сборки и запуска приложения:
 
 - `Dockerfile` — многоэтапная сборка Spring Boot-образа (build → runtime JRE).
-- `docker-compose.yml` — локальный запуск Spring Boot, PostgreSQL и MinIO. Задачи `media-keys` и `media-init` завершаются после инициализации. Переход на Yandex Object Storage [запланирован](../docs/MEDIA.md).
+- `docker-compose.yml` — локальный запуск Spring Boot и PostgreSQL. Задача `media-init` готовит том фотографий из образа PostgreSQL. Конфигурация `docker-compose.minio.yml` подключает MinIO по выбору. Переход на Yandex Object Storage [запланирован](../docs/MEDIA.md).
 - `docker-compose.remote.yml` — запуск на ВМ из готового образа (без `build`).
 - `k8s/` — манифесты Kubernetes (namespace, configmap, secret, postgres, app, kind-config).
 - `scripts/` — вспомогательные скрипты (bash для Linux/macOS, PowerShell для Windows, remote для деплоя на ВМ).
@@ -51,8 +51,8 @@ docker compose -f deploy/docker-compose.yml up -d --build
 Что происходит:
 1. Собирается образ приложения из `deploy/Dockerfile`.
 2. Поднимается PostgreSQL (том `pgdata` для данных).
-3. Создаются ключи и закрытый бакет MinIO. Объекты хранятся в томе `minio-data`, ключи в `minio-root` и `minio-app`.
-4. Приложение ждёт готовности БД и инициализации бакета, затем Liquibase создаёт схему и наполняет справочники.
+3. Подготавливается каталог `/app/media/photos` в постоянном томе `media-files`. Для существующих установок MinIO запускайте скрипт из корня проекта, чтобы автоматически подключился прежний том.
+4. Приложение ждёт готовности БД и инициализации хранилища, затем Liquibase создаёт схему и наполняет справочники.
 
 Проверка:
 
@@ -85,7 +85,7 @@ docker compose -f deploy/docker-compose.yml logs -f app
 **Linux/macOS:**
 ```bash
 docker compose -f deploy/docker-compose.yml down          # данные БД сохраняются
-docker compose -f deploy/docker-compose.yml down -v       # удалит БД, фотографии и ключи MinIO
+docker compose -f deploy/docker-compose.yml down -v       # удалит БД и файлы из тома media-files
 ```
 
 ---

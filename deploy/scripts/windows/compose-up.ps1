@@ -7,8 +7,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 Push-Location $root
 try {
     Write-Host "==> Starting app + db via docker compose..."
-    docker compose -f deploy/docker-compose.yml up -d --build
-    if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
+    & (Join-Path $root 'run-backend.ps1')
 
     Write-Host ""
     Write-Host "==> Done:"
