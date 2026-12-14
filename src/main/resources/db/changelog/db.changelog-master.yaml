@@ -30,3 +30,9 @@ databaseChangeLog:
   - include:
       file: 010-cards.sql
       relativeToChangelogFile: true
+  - include:
+      file: 011-card-coowners.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 012-media.sql
+      relativeToChangelogFile: true

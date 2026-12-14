@@ -18,6 +18,11 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<org.lachikhins.zanatiymore.common.api.ApiError> tooLarge(Exception ex,HttpServletRequest req) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE,"File too large","Обработанное фото превышает 4 МБ",req,Map.of());
+    }
+
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<org.lachikhins.zanatiymore.common.api.ApiError> handleApi(ApiException ex, HttpServletRequest req) {

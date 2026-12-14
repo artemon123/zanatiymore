@@ -1,8 +1,21 @@
 # Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
-# Локальный запуск: приложение + PostgreSQL (2 контейнера)
+# Локальный запуск: Spring Boot, PostgreSQL и постоянный том фотографий.
 # Использование: docker compose -f deploy/docker-compose.yml up -d --build
 
 services:
+  # Reuse the database image, even with an older cached app image and a new mounted JAR.
+  media-init:
+    image: postgres:16
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir -p /media/photos
+        chown 10001 /media/photos
+    volumes:
+      - media-files:/media
+
   db:
     image: postgres:16
     container_name: zanatiymore-db
@@ -31,9 +44,15 @@ services:
       DB_PASSWORD: zanatiymore
       JWT_SECRET: zanatiymore-dev-secret-key-please-change-in-prod-0123456789
       CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      MEDIA_BACKEND: file
+      MEDIA_DIRECTORY: /app/media
+    volumes:
+      - media-files:/app/media
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
+      media-init:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     healthcheck:
@@ -45,3 +64,4 @@ services:
 
 volumes:
   pgdata:
+  media-files:

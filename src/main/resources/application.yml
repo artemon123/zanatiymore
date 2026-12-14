@@ -1,5 +1,9 @@
 # Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 spring:
+  servlet:
+    multipart:
+      max-file-size: 4MB
+      max-request-size: 5MB
   application:
     name: zanatiymore
   datasource:

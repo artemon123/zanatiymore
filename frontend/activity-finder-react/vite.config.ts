@@ -26,10 +26,8 @@ export default defineConfig(({ mode, isPreview }) => {
     '/spb/zanyatiya/': { target },
     '/sitemap.xml': { target },
     '/sea-media/': { target },
-    '/api': {
-      target,
-      changeOrigin: true,
-    },
+    // Keep the browser's Host aligned with Origin for same-origin requests to Spring.
+    '/api': { target, changeOrigin: false },
   }
   return {
     plugins: [react()],

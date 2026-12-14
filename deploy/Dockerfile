@@ -32,7 +32,8 @@ COPY --from=build /workspace/build/libs/*.jar app.jar
 EXPOSE 8080
 
 # Запуск без root-прав
-RUN useradd --system --uid 10001 appuser
+RUN useradd --system --uid 10001 appuser && mkdir /app/media && chown appuser /app/media
+ENV MEDIA_DIRECTORY=/app/media
 USER appuser
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

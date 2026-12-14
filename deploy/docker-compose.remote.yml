@@ -29,10 +29,18 @@ services:
     restart: unless-stopped
     environment:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-zanatiymore}
+      MEDIA_BACKEND: ${MEDIA_BACKEND:-file}
+      MEDIA_ENDPOINT: ${MEDIA_ENDPOINT:-}
+      MEDIA_BUCKET: ${MEDIA_BUCKET:-}
+      MEDIA_REGION: ${MEDIA_REGION:-ru-central1}
+      MEDIA_ACCESS_KEY: ${MEDIA_ACCESS_KEY:-}
+      MEDIA_SECRET_KEY: ${MEDIA_SECRET_KEY:-}
       DB_USER: ${POSTGRES_USER:-zanatiymore}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    volumes:
+      - media-data:/app/media
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
@@ -47,3 +55,4 @@ services:
 
 volumes:
   pgdata:
+  media-data:

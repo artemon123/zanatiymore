@@ -59,6 +59,7 @@ public class SecurityConfig {
                                 "/swagger-ui.html"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/spb/zanyatiya/*", "/sitemap.xml", "/api/v1/map", "/sea-media/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/media/*", "/api/v1/media/*/thumb").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/taxonomies").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/organizations/*/bookings").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/activities/**", "/api/v1/organizations/**").permitAll()
