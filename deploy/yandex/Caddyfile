@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+{$SITE_DOMAIN} {
+    encode gzip
+    @backend path /api/* /spb/zanyatiya/* /sea-media/* /sitemap.xml
+    handle @backend {
+        reverse_proxy app:8080
+    }
+    handle {
+        root * /srv
+        rewrite /editor /index.html
+        file_server
+    }
+}

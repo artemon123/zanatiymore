@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+spec:
+  selector: {app: backend}
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: app
+          image: zanatiymore-backend:RELEASE
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef: {name: zanatiymore-config}
+            - secretRef: {name: zanatiymore-secret}
+          env:
+            - {name: CORS_ORIGINS, value: "SITE_ORIGIN"}
+            - {name: SERVER_FORWARD_HEADERS_STRATEGY, value: framework}
+            - {name: MEDIA_BACKEND, value: file}
+          volumeMounts:
+            - {name: photos, mountPath: /app/media}
+          startupProbe:
+            httpGet: {path: /actuator/health, port: 8080}
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: 8080}
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: photos
+          hostPath: {path: /data/zanatiymore/photos, type: Directory}

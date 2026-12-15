@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ../build/local/app.jar
+        target: /app/app.jar
+        read_only: true
+        bind:
+          create_host_path: false

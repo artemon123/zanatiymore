@@ -1,0 +1,5 @@
+<!-- Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="32" fill="#ae2854"/>
+  <path fill="white" fill-rule="evenodd" d="M11 13H31Q29 28 20 34L25 51H11ZM53 13H33Q35 28 44 34L39 51H53Z"/>
+</svg>

@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: zanatiymore-frontend:RELEASE
+          imagePullPolicy: Never
+          env:
+            - {name: SITE_DOMAIN, value: "SITE_ADDRESS"}
+          readinessProbe:
+            tcpSocket: {port: 80}
+          volumeMounts:
+            - {name: certificates, mountPath: /data}
+      volumes:
+        - name: certificates
+          hostPath: {path: /data/zanatiymore/certificates, type: Directory}

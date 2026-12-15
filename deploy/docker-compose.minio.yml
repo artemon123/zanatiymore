@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+# Optional MinIO with the original named volumes. Apply before docker-compose.local-jar.yml.
+services:
+  media-keys:
+    image: alpine:3.22
+    volumes:
+      - minio-root:/admin
+      - minio-app:/config
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        for key in /admin/password /config/media.secret-key; do
+          if [ ! -s "$$key" ]; then
+            head -c 36 /dev/urandom | base64 > "$$key.tmp"
+            mv "$$key.tmp" "$$key"
+          fi
+        done
+        chown 10001 /config/media.secret-key
+  minio:
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z}
+    depends_on:
+      media-keys:
+        condition: service_completed_successfully
+    volumes:
+      - minio-data:/data
+      - minio-root:/admin:ro
+    environment:
+      MINIO_ROOT_USER: sea-admin
+      MINIO_BROWSER: "off"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        read -r MINIO_ROOT_PASSWORD < /admin/password
+        export MINIO_ROOT_PASSWORD
+        exec minio server /data
+  media-init:
+    network_mode: !reset null
+    image: ${MINIO_MC_IMAGE:-quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z}
+    depends_on:
+      minio:
+        condition: service_started
+    volumes: !override
+      - minio-root:/admin:ro
+      - minio-app:/config:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        read -r root_key < /admin/password
+        read -r app_key < /config/media.secret-key
+        attempts=0
+        until mc alias set localstore http://minio:9000 sea-admin "$$root_key" >/dev/null 2>&1; do
+          attempts=$$((attempts+1))
+          [ "$$attempts" -le 60 ] || exit 1
+          sleep 1
+        done
+        mc mb --ignore-existing localstore/sea-photos
+        if ! mc admin user info localstore sea-photos-app >/dev/null 2>&1; then
+          mc admin user add localstore sea-photos-app "$$app_key" >/dev/null
+        fi
+        echo '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::sea-photos/photos/*"]}]}' > /tmp/media-policy.json
+        mc admin policy create localstore sea-photos-policy /tmp/media-policy.json
+        case "$$(mc admin user info localstore sea-photos-app)" in
+          *sea-photos-policy*) ;;
+          *) mc admin policy attach localstore sea-photos-policy --user sea-photos-app ;;
+        esac
+
+  app:
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/photo-config/
+      MEDIA_BACKEND: s3
+      MEDIA_ENDPOINT: http://minio:9000
+      MEDIA_REGION: us-east-1
+      MEDIA_BUCKET: sea-photos
+      MEDIA_ACCESS_KEY: sea-photos-app
+    volumes: !override
+      - minio-app:/run/photo-config:ro
+
+volumes:
+  minio-data:
+  minio-root:
+  minio-app:

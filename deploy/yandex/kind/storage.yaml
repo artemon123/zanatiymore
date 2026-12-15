@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: zanatiymore-postgres
+spec:
+  storageClassName: ""
+  capacity: {storage: 10Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  hostPath: {path: /data/zanatiymore/postgres, type: Directory}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pgdata-postgres-0
+spec:
+  storageClassName: ""
+  volumeName: zanatiymore-postgres
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 10Gi}

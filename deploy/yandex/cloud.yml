@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+services:
+  app:
+    ports: !reset []
+    environment:
+      CORS_ORIGINS: https://${SITE_DOMAIN:?SITE_DOMAIN is required}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./dist:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  certificates:

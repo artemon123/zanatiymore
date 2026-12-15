@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
+name: Yandex Cloud kind
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zanatiymore-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || vars.YC_AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and build Spring Boot
+        run: bash gradlew --no-daemon test bootJar
+      - name: Test and build React
+        working-directory: frontend/activity-finder-react
+        env:
+          VITE_YANDEX_MAPS_API_KEY: ${{ vars.VITE_YANDEX_MAPS_API_KEY }}
+        run: |
+          npm ci
+          node --test tests/draft-view.test.mjs
+          npm run build
+      - name: Package release
+        shell: pwsh
+        run: |
+          $archive = ./deploy/yandex/deploy-kind.ps1 -SkipBuild -PackageOnly
+          Copy-Item -LiteralPath $archive -Destination "$env:RUNNER_TEMP/release.tgz"
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ vars.YC_VM_HOST }}
+          VM_USER: ${{ vars.YC_VM_USER }}
+          DOMAIN: ${{ vars.SITE_DOMAIN }}
+          ACME_EMAIL: ${{ vars.ACME_EMAIL }}
+          SSH_KEY: ${{ secrets.YC_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.YC_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ $HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && $VM_USER =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ -z $DOMAIN || $DOMAIN =~ ^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$ ]]
+          [[ -z $ACME_EMAIL || $ACME_EMAIL =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]]
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s\n' "${SSH_KEY:?Missing YC_SSH_KEY}" > "$keydir/key"
+          printf '%s\n' "${KNOWN_HOSTS:?Missing YC_KNOWN_HOSTS}" > "$keydir/hosts"
+          unset SSH_KEY KNOWN_HOSTS
+          ssh -i "$keydir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$keydir/hosts" "$VM_USER@$HOST" \
+            "set -e; umask 077; dir=\$(mktemp -d); trap 'rm -rf -- \"\$dir\"' EXIT; cd \"\$dir\"; tar xzf -; sudo -n bash run.sh all '$DOMAIN' '$HOST' '$ACME_EMAIL'" \
+            < "$RUNNER_TEMP/release.tgz"
