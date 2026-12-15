@@ -11,6 +11,13 @@ export const keyOf=(h:Hit)=>h.slug+'/'+h.venue.id
 type View={center:Point,zoom:number}
 function remember(v:View){sessionStorage.setItem('sea.view',JSON.stringify(v))}
 
+function localView(position:Point,radius:number,host:HTMLDivElement|null):View{
+  const side=Math.min(host?.clientWidth||360,host?.clientHeight||420)
+  const metersPerPixel=156543*Math.cos(position[0]*Math.PI/180)
+  const zoom=Math.round(Math.log2(metersPerPixel*side/(2*radius)))
+  return {center:position,zoom:Math.max(3,Math.min(18,zoom))}
+}
+
 function widgetUrl(view:View){
   const [lat,lon]=view.center
   const params=new URLSearchParams({ll:lon+','+lat,z:String(Math.round(view.zoom)),l:'map',lang:'ru_RU'})
@@ -51,12 +58,17 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
   const [loaded,setLoaded]=useState<View|null>(null)
   const [map,setMap]=useState<YMap>(null)
   const [widget,setWidget]=useState(!YANDEX_MAPS_API_KEY)
-  const [view,setView]=useState<View>(()=>JSON.parse(sessionStorage.getItem('sea.view')||'null')||{center,zoom:12})
+  const [startNearby]=useState(()=>{
+    const navigation=performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming|undefined
+    return query.lat==null&&query.lon==null&&(!sessionStorage.getItem('sea.view')||navigation?.type==='reload')
+  })
+  const [view,setView]=useState<View>(()=>startNearby?{center,zoom:12}:JSON.parse(sessionStorage.getItem('sea.view')||'null')||{center,zoom:12})
+  const nativeMap=useRef<YMap>(null)
   const [lightMap,setLightMap]=useState(false)
   const [pick,setPick]=useState(false)
   const [list,setList]=useState(false)
   const searchKey=JSON.stringify(query)
-  const previousSearch=useRef(sessionStorage.getItem('sea.view')?sessionStorage.getItem('sea.query.v2'):null)
+  const previousSearch=useRef(startNearby?searchKey:sessionStorage.getItem('sea.view')?sessionStorage.getItem('sea.query.v2'):null)
   const latestView=useRef(view)
   const pendingView=useRef<View|null>(null)
   useLayoutEffect(()=>{
@@ -67,6 +79,46 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
     }
     if(sheet.current)sheet.current.style.transform=''
   },[view])
+  const initialSearch=useRef(searchKey)
+  useLayoutEffect(()=>{
+    if(!startNearby)return
+    if(initialSearch.current!==searchKey){
+      initialSearch.current=''
+      return
+    }
+    const node=host.current!
+    let cancelled=false
+    const cancel=()=>{cancelled=true}
+    const area=node.parentElement!
+    area.addEventListener('pointerdown',cancel,true)
+    area.addEventListener('wheel',cancel,true)
+    area.addEventListener('keydown',cancel,true)
+    function show(position:Point,radius:number){
+      if(cancelled)return
+      const next=localView(position,radius,node)
+      if(nativeMap.current)nativeMap.current.setCenter(position,next.zoom)
+      else{
+        latestView.current=next
+        setView(next)
+        remember(next)
+      }
+    }
+    show(center,6000)
+    // Defer the permission request so StrictMode's trial mount cannot prompt twice.
+    const timer=window.setTimeout(()=>{
+      navigator.geolocation?.getCurrentPosition(
+        ({coords})=>show([coords.latitude,coords.longitude],4000),
+        ()=>{}, {timeout:10000,maximumAge:60000}
+      )
+    },0)
+    return ()=>{
+      cancel()
+      clearTimeout(timer)
+      area.removeEventListener('pointerdown',cancel,true)
+      area.removeEventListener('wheel',cancel,true)
+      area.removeEventListener('keydown',cancel,true)
+    }
+  },[startNearby,searchKey])
   const handlers=useRef({origin,select})
   handlers.current={origin,select}
   function move(next:View){
@@ -123,6 +175,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
       instance.events.add('actionend',finish)
       instance.events.add('actionbreak',finish)
       instance.events.add('boundschange',settle)
+      nativeMap.current=instance
       setMap(instance)
     }).catch(()=>{if(!disposed)setWidget(true)})
     return ()=>{
@@ -130,6 +183,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
       clearTimeout(timer)
       if(pendingView.current)remember(pendingView.current)
       pendingView.current=null
+      nativeMap.current=null
       instance?.destroy()
     }
   },[widget])
