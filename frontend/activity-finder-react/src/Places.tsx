@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import TopicIcon from './TopicIcon'
-import {Layers,Navigation,MapPin, LocateFixed, Minus, Plus, ChevronRight, Moon, MapPinned} from 'lucide-react'
+import {Navigation,MapPin, LocateFixed, Minus, Plus, ChevronRight, Moon, MapPinned} from 'lucide-react'
 import {loadYandexMaps,YANDEX_MAPS_API_KEY,type YMap} from './utils/ymaps'
 import type {Hit,Filters} from './api/types'
 
@@ -64,7 +64,6 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
   })
   const [view,setView]=useState<View>(()=>startNearby?{center,zoom:12}:JSON.parse(sessionStorage.getItem('sea.view')||'null')||{center,zoom:12})
   const nativeMap=useRef<YMap>(null)
-  const [lightMap,setLightMap]=useState(false)
   const [pick,setPick]=useState(false)
   const [list,setList]=useState(false)
   const searchKey=JSON.stringify(query)
@@ -251,7 +250,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
     const current=pendingView.current||view
     move({...current,zoom:Math.max(3,Math.min(18,current.zoom+step))})
   }
-  return <div className={lightMap?'places lightMap':'places'}>
+  return <div className="places">
     <div ref={host} className="canvas"/>
     <div className="mapSheet" ref={sheet}>
     {widget&&<>
@@ -297,9 +296,11 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
       })}
     </div>
     </div>
+    <a className="mobile yandexLink" target="_blank" rel="noopener noreferrer"
+      href={'https://yandex.ru/maps/?ll='+view.center[1]+','+view.center[0]+'&z='+Math.round(view.zoom)}
+      aria-label="Открыть эту область в Яндекс Картах"><MapPin/>Яндекс Карты ↗</a>
     <aside className="tools">
       {(widget||map)&&<>
-        <button className="mobile layerToggle" aria-label="Светлая карта" aria-pressed={lightMap} onClick={()=>setLightMap(!lightMap)}><Layers/></button>
         <button title="Приблизить" onClick={()=>zoomBy(1)}><Plus/></button>
         <button title="Отдалить" onClick={()=>zoomBy(-1)}><Minus/></button>
         <button title="Выбрать точку" className={pick?'pickPoint active':'pickPoint'} onClick={()=>setPick(!pick)}><MapPin/></button>
