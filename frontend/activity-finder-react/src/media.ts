@@ -13,7 +13,8 @@ export function sourceRect(width:number,height:number,aspect:number,crop:Crop){
 
 export async function decodeImage(file:Blob){
   if(file.size>20*1024*1024)throw new Error('Исходное фото должно быть не больше 20 МБ')
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Выберите JPEG, PNG или WebP')
+  if(file.type&&!['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type))
+    throw new Error('Выберите JPEG, PNG, WebP или поддерживаемое телефоном фото HEIC')
   const url=URL.createObjectURL(file)
   const image=new Image()
   try{
@@ -22,7 +23,7 @@ export async function decodeImage(file:Blob){
     if(image.naturalWidth*image.naturalHeight>50000000)throw new Error('Выберите фото до 50 мегапикселей')
     return image
   }catch(e){
-    if(e instanceof DOMException)throw new Error('Не удалось прочитать изображение')
+    if(e instanceof DOMException)throw new Error('Не удалось прочитать фото. Попробуйте экспортировать его в JPEG')
     throw e
   }finally{URL.revokeObjectURL(url)}
 }
@@ -43,10 +44,14 @@ export function draw(canvas:HTMLCanvasElement,image:HTMLImageElement,max:number,
 async function encode(image:HTMLImageElement,edge:number,aspect:number,crop:Crop,quality:number){
   const canvas=document.createElement('canvas')
   draw(canvas,image,edge,aspect,crop)
-  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>{
-    if(!blob||blob.type!=='image/webp')reject(new Error('Этот браузер не поддерживает сохранение WebP'))
-    else resolve(blob)
-  },'image/webp',quality))
+  const exportAs=(mime:string,q:number)=>new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,mime,q))
+  try{
+    const webp=await exportAs('image/webp',quality).catch(()=>null)
+    if(webp?.type==='image/webp')return webp
+    const jpeg=await exportAs('image/jpeg',quality)
+    if(jpeg?.type==='image/jpeg')return jpeg
+    throw new Error('Не удалось сжать фото. Выберите изображение меньшего размера')
+  }finally{canvas.width=canvas.height=1}
 }
 
 export async function uploadImage(image:HTMLImageElement,kind:MediaKind,crop?:Crop){

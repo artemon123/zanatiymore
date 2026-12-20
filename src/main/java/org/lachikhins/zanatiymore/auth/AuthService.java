@@ -31,7 +31,7 @@ public class AuthService {
     @Transactional
     public UserResponse register(RegisterRequest request) {
         String email = request.email().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmail(email)) {
+        if (org.lachikhins.zanatiymore.common.MailDelivery.ADMIN.equals(email) || userRepository.existsByEmail(email)) {
             throw new ConflictException("Email is already registered");
         }
         User.Role role = parseRole(request.role());

@@ -1,5 +1,8 @@
 // Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 import {useEffect,useState} from 'react'
+import {Invitation} from './Community'
+import HouseInput from './HouseInput'
+import {addresses} from './api/endpoints'
 import PhotoEditor,{Avatar} from './PhotoEditor'
 import DraftView from './DraftView'
 import {Users,Eye,Save,Send,Plus,Trash2,X,Tags,FileText,MapPin,CalendarDays,Image,Link,SlidersHorizontal,ChevronDown} from 'lucide-react'
@@ -79,14 +82,14 @@ function Profile({user,update,uploadLock}:{uploadLock:(busy:boolean)=>void,user:
       catch(e){tell((e as Error).message)}
       finally{lock(false)}
     }}>
-      <p>Эти данные видны только вам. В карточке занятия отдельно укажите имя организатора и ссылку для связи.</p>
+      <p>Имя, почта и телефон видны участникам команды ваших занятий. В карточке занятия отдельно укажите имя организатора и при желании ссылку для связи.</p>
       <PersonalFields user={user}/>
       <button disabled={pending}>Сохранить анкету</button>
       <span role="status">{message}</span>
     </form>
   </details>
 }
-function Login({done}:{done:()=>void}){
+export function Login({done}:{done:()=>void}){
   const [signup,register]=useState(location.hash==='#register')
   const [sending,setSending]=useState(false)
   const [error,setError]=useState('')
@@ -104,6 +107,8 @@ function Login({done}:{done:()=>void}){
       const tokens=await authApi.login(body)
       setTokens(tokens.accessToken,tokens.refreshToken)
       if(location.hash==='#register')window.history.replaceState(null,'','/editor')
+      const profile=new URLSearchParams(location.search).get('profile')
+      if(profile&&/^\d+$/.test(profile)){location.assign('/profile?id='+profile);return}
       done()
     }catch(e){
       setError(e instanceof ApiError&&e.status===409?'Эта почта уже зарегистрирована. Войдите в аккаунт.':
@@ -194,22 +199,25 @@ function Owners({slug}:{slug:string}){
     try{
       const updated=remove?await cardsApi.removeOwner(slug,remove.id):await cardsApi.addOwner(slug,email.trim())
       setAccess(updated)
-      setNotice(remove?'Доступ закрыт':'Доступ предоставлен. Занятие появится в разделе «Мои карточки» после обновления страницы.')
+      setNotice(remove?'Доступ закрыт':'Приглашение отправлено. Доступ откроется после подтверждения.')
       if(!remove)setEmail('')
     }catch(e){setNotice((e as Error).message)}
     finally{setPending(false)}
   }
   return <div className="owners">
-    {!slug?<p>Сначала сохраните черновик. Затем добавьте совладельца по почте.</p>:
-      access?.canManage?<><p>Совладельцы могут редактировать, публиковать и снимать занятие с публикации. Только вы управляете доступом.</p>
-        {access.coowners.map(owner=><div key={owner.id} className="ownerLine">
-          <span>{owner.email}</span><button type="button" disabled={pending} onClick={()=>change(owner)}>Убрать</button>
-        </div>)}
+    {access?.team.map(member=><div key={member.id} className="block">
+      <strong>{member.role} · {member.name}</strong>
+      <p>{member.email} {member.phone}</p>
+      {access.canManage&&member.role!=='Владелец'&&<button type="button" disabled={pending} onClick={()=>change(member)}>Отозвать доступ</button>}
+    </div>)}
+    {!slug?<p>Сначала сохраните черновик с названием организации.</p>:
+      access?.canManage?<><p>Вы создатель и владелец. Совладельцы могут редактировать, публиковать и снимать занятие с публикации. Только вы управляете доступом.</p>
+        <p>Приглашённый администратор получит доступ ко всем занятиям этой организации. Участники команды видят имена, почту и телефоны друг друга.</p>
         <form onSubmit={e=>{e.preventDefault();change()}}>
           <label>Почта зарегистрированного аккаунта<input type="email" required maxLength={255} value={email}
             disabled={pending} onChange={e=>setEmail(e.target.value)} placeholder="name@example.org"/></label>
-          <button type="submit" disabled={pending||!email.trim()}><Plus/> Добавить совладельца</button>
-        </form></>:access?<p>Вы совладелец. Вам доступны редактирование и публикация. Доступом управляет создатель карточки.</p>:
+          <button type="submit" disabled={pending||!email.trim()}><Plus/> Пригласить администратора</button>
+        </form></>:access?<p>Вы участник команды. Вам доступны редактирование и публикация. Доступом управляет создатель карточки.</p>:
         !notice&&<p>Загружаем права доступа…</p>}
     <p role="status">{notice}</p>
   </div>
@@ -225,7 +233,27 @@ export default function Editor(){
   const [message,tell]=useState('')
   const [preview,show]=useState<DraftPreview>()
   const [conflict,setConflict]=useState(false)
+  const [book,setBook]=useState<Venue[]>([])
+  const [place,setPlace]=useState(venue)
+  const [quick,setQuick]=useState<Rule>()
+  const [target,setTarget]=useState('')
+  const [published,showPublished]=useState(false)
   const c=doc.card
+  useEffect(()=>{
+    let active=true
+    if(auth)addresses.list().then(items=>{if(active)setBook(items)}).catch(e=>{if(active)tell(e.message)})
+    else {setBook([]);setPlace(venue());setQuick(undefined);setTarget('')}
+    return ()=>{active=false}
+  },[auth])
+  async function updateBook(promise:Promise<Venue[]>,reset=false){
+    lock(true)
+    try{setBook(await promise);if(reset)setPlace(venue());tell('Справочник обновлён')}
+    catch(e){tell((e as Error).message)}finally{lock(false)}
+  }
+  function open(item?:CardDoc){
+    if(!leave())return
+    load(editable(item));mark(false);tell('');setConflict(false);setQuick(undefined)
+  }
   function patch(p:Partial<Card>){mark(true);tell('');load({...doc,card:{...c,...p}})}
   function leave(){return !dirty||confirm('Уйти без сохранения изменений?')}
   function fail(e:unknown){
@@ -256,13 +284,15 @@ export default function Editor(){
     if(dirty)window.addEventListener('beforeunload',warn)
     return ()=>window.removeEventListener('beforeunload',warn)
   },[dirty])
-  async function save(action:string){
+  async function save(action:string,source=doc){
+    const c=source.card
     if(busy)return
     lock(true);tell(action==='preview'?'Готовим предпросмотр…':'Сохраняем…')
     try{
-      const normalized={...doc,card:{...c,contact:c.contact.trim(),photos:c.photos.map(p=>p.trim()).filter(Boolean)}}
+      const normalized={...source,card:{...c,contact:c.contact.trim(),photos:c.photos.map(p=>p.trim()).filter(Boolean)}}
       const updated=action==='preview'&&doc.slug&&!dirty?doc:await cardsApi.save(normalized,action==='preview'?'save':action)
-      list([updated,...docs.filter(x=>x.slug!==updated.slug)])
+      list(prev=>[updated,...prev.filter(x=>x.slug!==updated.slug)])
+      setQuick(undefined)
       load(editable(updated));mark(false);setConflict(false)
       tell(action==='publish'?'Опубликовано':action==='hide'?'Снято с публикации':'Черновик сохранён')
       if(action==='preview'){
@@ -285,20 +315,26 @@ export default function Editor(){
     </>,
     'Основная информация':<>
       <label>Название<input value={c.title} onChange={e=>patch({title:e.target.value})}/></label>
-      <label>Организатор<input value={c.organizer} onChange={e=>patch({organizer:e.target.value})}/></label>
+      {!doc.slug&&<label>Организация<select value={doc.profileId||''} onChange={e=>{
+        const profileId=Number(e.target.value)||null
+        const organizer=docs.find(d=>profileId&&d.profileId===profileId)?.card.organizer||''
+        mark(true);load({...doc,profileId,card:{...c,organizer}})
+      }}><option value="">Своя организация</option>
+      {docs.filter((d,i)=>d.profileId&&docs.findIndex(p=>p.profileId===d.profileId)===i).map(d=>
+        <option key={d.profileId} value={d.profileId!}>{d.card.organizer} · №{d.profileId}</option>)}</select></label>}
+      <label>Организация или имя организатора<input readOnly={!doc.slug&&!!doc.profileId} value={c.organizer} onChange={e=>patch({organizer:e.target.value})}/></label>
+      <small>Занятия одного владельца с одинаковым названием организации объединяются. При смене организации изменится доступ всей команды.</small>
       <label>Описание<textarea rows={5} value={c.description} onChange={e=>patch({description:e.target.value})}/></label>
     </>,
     'Площадки':<>
       {c.venues.map((v,i)=>{
-        const set=(p:Partial<Venue>)=>patch({venues:replace(c.venues,i,{...v,confirmed:false,...p})})
         return <div key={v.id} className="block">
-          <div className="fields">
-            <label>Город<input value={v.city} onChange={e=>set({city:e.target.value,district:''})}/></label>
-            <label>Район<input list="districts" placeholder="Без слова «район»" value={v.district??''} onChange={e=>set({district:e.target.value})}/></label>
-          </div>
-          <label>Адрес<input value={v.address} onChange={e=>set({address:e.target.value})}/></label>
-          <div className="fields">{(['lat','lon'] as const).map(k=><label key={k}>{k==='lat'?'Широта':'Долгота'}<input type="number" step="any" value={v[k]??''} onChange={e=>set({[k]:e.target.value===''?null:+e.target.value})}/></label>)}</div>
-          <label><input type="checkbox" checked={v.confirmed} onChange={e=>set({confirmed:e.target.checked})}/> Подтверждаю координаты</label>
+          {!!book.length&&<label>Из справочника<select value="" onChange={e=>{
+            const item=book.find(p=>p.id===e.target.value)
+            if(item)patch({venues:replace(c.venues,i,{...item,id:v.id})})
+          }}><option value="">Выберите адрес</option>{book.map(p=><option key={p.id} value={p.id}>{p.city}, {p.address}</option>)}</select></label>}
+          <HouseInput value={v} change={item=>patch({venues:replace(c.venues,i,item)})}/>
+          <button disabled={!v.confirmed} onClick={()=>updateBook(addresses.save(v))}>В справочник</button>
           {c.venues.length>1&&<button onClick={()=>{
             if(c.rules.some(r=>r.venue===v.id)||c.changes.some(x=>x.replacement?.venue===v.id)){
               tell('Сначала выберите другую площадку в расписании и переносах.');return
@@ -316,7 +352,7 @@ export default function Editor(){
       <PhotoEditor key={doc.slug+'-photos'} kind="photo" photos={c.photos} change={photos=>patch({photos})} lock={lock}/>
       <PhotoEditor key={doc.slug+'-logo'} kind="logo" photos={c.logo?[c.logo]:[]} change={urls=>patch({logo:urls[0]||null})} lock={lock}/>
     </>,
-    'Контакты и ссылки':<label>Сайт или страница организатора<input type="url" placeholder="https://" value={c.contact} onChange={e=>patch({contact:e.target.value})}/></label>,
+    'Контакты и ссылки':<label>Сайт или страница организатора (необязательно)<input type="url" placeholder="https://" value={c.contact} onChange={e=>patch({contact:e.target.value})}/></label>,
     'Дополнительно':<div className="fields">
       <label>Возраст от<input type="number" min="0" max="120" value={c.age??''} onChange={e=>patch({age:e.target.value===''?null:+e.target.value})}/></label>
       <label>Уровень<select value={c.level} onChange={e=>patch({level:e.target.value})}><option value="">Не указан</option>{levels.map(l=><option key={l}>{l}</option>)}</select></label>
@@ -326,15 +362,45 @@ export default function Editor(){
         <label>Единица<select value={c.unit} onChange={e=>patch({unit:e.target.value})}><option value="person">За человека</option><option value="group">За группу</option><option value="visit">За посещение</option></select></label>
       </>}
     </div>,
-    'Владельцы':<Owners key={doc.slug} slug={doc.slug}/>
+    'Владельцы':<Owners key={doc.slug+'-'+doc.profileId} slug={doc.slug}/>
+  }
+  const chosen=docs.find(d=>d.slug===target)
+  const options=chosen?editable(chosen).card.venues.filter(v=>v.confirmed):[]
+  const locations=[...options,...book.filter(v=>!options.some(p=>v.city===p.city&&v.address===p.address))]
+  async function addSlot(){
+    if(!chosen||!quick)return
+    const v=locations.find(p=>p.id===quick.venue)
+    if(!v||!quick.date||!quick.start||!quick.end||
+       (quick.mode==='open_window'&&quick.last&&!quick.overnight&&(quick.last<quick.start||quick.last>=quick.end))||(!quick.overnight&&quick.end<=quick.start)||
+       (quick.days.length&&quick.through<quick.date)){
+      tell('Проверьте адрес, дату и время занятия');return
+    }
+    if(quick.days.length){
+      const start=new Date(quick.date+'T00:00:00Z')
+      const limit=new Date(quick.through+'T00:00:00Z')
+      let matches=false
+      for(let i=0;i<7&&start<=limit;i++){
+        if(quick.days.includes(start.getUTCDay()||7))matches=true
+        start.setUTCDate(start.getUTCDate()+1)
+      }
+      if(!matches){tell('В выбранном диапазоне нет указанных дней недели');return}
+    }
+    const source=editable(chosen)
+    const card=source.card
+    if(!card.venues.some(p=>p.id===v.id)){
+      card.venues=card.venues.filter(p=>p.address||card.rules.some(r=>r.venue===p.id))
+      card.venues.push(v)
+    }
+    card.rules.push(quick)
+    await save('save',source)
   }
   const sectionsUI=[Tags,FileText,MapPin,CalendarDays,Image,Link,SlidersHorizontal,Users]
-  const hints=['Что вы предлагаете?','Название, описание, возраст и уровень','Адрес и координаты','Регулярные занятия и особые даты','Фотографии и обложка','Сайт или страница организатора','Уровень, возраст и стоимость','Кто может редактировать и публиковать']
+  const hints=['Что вы предлагаете?','Название, описание, возраст и уровень','Выберите дом или укажите точку','Регулярные занятия и особые даты','Фотографии и обложка','Сайт или страница организатора (необязательно)','Уровень, возраст и стоимость','Кто может редактировать и публиковать']
   return <main className="editor">
     <aside><h3>Мои карточки</h3>
       <select disabled={busy} value={doc.slug} onChange={e=>{
         if(!leave())return
-        load(editable(docs.find(d=>d.slug===e.target.value)));mark(false);tell('');setConflict(false)
+        setQuick(undefined);load(editable(docs.find(d=>d.slug===e.target.value)));mark(false);tell('');setConflict(false)
       }}><option value="">＋ Новая карточка</option>{docs.map(d=><option key={d.slug} value={d.slug}>{d.card.title||'Без названия'} · {d.published?'на карте':'черновик'}</option>)}</select>
       <div className="desktop">{Object.keys(panes).map((title,i)=>{
         const Icon=sectionsUI[i]
@@ -344,13 +410,45 @@ export default function Editor(){
           el.scrollIntoView()
         }}><Icon aria-hidden="true"/>{title}</button>
       })}</div>
-      <button disabled={busy} onClick={()=>{
+      <button type="button" disabled={busy} onClick={()=>{
         if(!leave())return
         authApi.logout(getRefreshToken()).catch(()=>{});clearTokens();login(false);mark(false);load(blank());list([]);show(undefined);tell('');setConflict(false)
       }}>Выйти</button>
     </aside>
     <fieldset disabled={busy}>
+      <Invitation reload={()=>cardsApi.mine().then(list).catch(fail)}/>
+      <div className="row"><a href="/support">Поддержка</a>{account?.role==='ADMIN'&&<a href="/admin">Управление сайтом</a>}</div>
       {account&&<Profile key={account.id} user={account} update={setAccount} uploadLock={lock}/>}
+      <div className="planner panel">
+        <div className="row">
+          <button onClick={()=>showPublished(!published)} aria-expanded={published}>Мои опубликованные занятия</button>
+          <button onClick={()=>open()}><Plus/> Добавить новое занятие</button>
+          <button className="active" onClick={()=>{
+            if(quick){setQuick(undefined);return}
+            if(dirty){tell('Сохраните изменения перед добавлением расписания');return}
+            setTarget(doc.slug||docs[0]?.slug||'')
+            setQuick({...newRule(c),venue:'',date:new Date(Date.now()+10800000).toISOString().slice(0,10)})
+          }}><Plus/> Добавить расписание</button>
+        </div>
+        {published&&<div>{!docs.some(d=>d.published)&&<p>Пока нет опубликованных занятий</p>}
+          {docs.filter(d=>d.published).map(d=><button key={d.slug} onClick={()=>open(d)}>{d.card.title||d.slug}</button>)}</div>}
+        <details><summary>Мои адреса · {book.length}</summary>
+          {book.map(v=><p key={v.id}>{v.city}, {v.address} <button onClick={()=>updateBook(addresses.remove(v.id))}>Убрать из справочника</button></p>)}
+          <HouseInput value={place} change={setPlace}/>
+          <button disabled={!place.confirmed} onClick={()=>updateBook(addresses.save(place),true)}>Сохранить адрес</button>
+        </details>
+        {quick&&<div className="block">
+          {!docs.length?<p>Сначала сохраните карточку занятия и адрес.</p>:<>
+            <label>Занятие<select value={target} onChange={e=>{setTarget(e.target.value);setQuick({...quick,venue:''})}}>
+              {docs.map(d=><option key={d.slug} value={d.slug}>{d.card.title||d.slug}</option>)}</select></label>
+            {!locations.length&&<p>Добавьте дом в «Мои адреса»</p>}
+            <TimeFields r={quick} venues={locations} update={setQuick}/>
+            <button disabled={dirty||!quick.venue} onClick={addSlot}>Добавить в черновик</button>
+            <small>{dirty?'Сначала сохраните изменения':'Для обновления на карте нажмите «Опубликовать»'}</small>
+          </>}
+        </div>}
+        {message&&<p role="status">{message}</p>}
+      </div>
       <h2>{c.title||'Создание карточки'} {dirty?'•':''}</h2>
       {Object.entries(panes).map(([title,body],i)=>{
         const Icon=sectionsUI[i]

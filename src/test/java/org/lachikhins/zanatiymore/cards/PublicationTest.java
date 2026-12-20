@@ -23,7 +23,13 @@ class PublicationTest {
         final Set<Long> shared=new HashSet<>();
         @Override Long creator(String slug,boolean lock) {return draft!=null&&draft.slug().equals(slug)?owner:null;}
         @Override Long account(String email) {return Map.of("a@example.org",1L,"b@example.org",2L).get(email);}
-        @Override void grant(String slug,long id) {shared.add(id);}
+        String pending;
+        @Override List<Contact> contacts(String slug){return List.of();}
+        @Override boolean invite(String slug,long id,String hash){pending=hash;return true;}
+        @Override boolean accept(long user,String hash){
+            if(user!=2||!hash.equals(pending))return false;
+            pending=null;shared.add(user);return true;
+        }
         @Override void revoke(String slug,long id) {shared.remove(id);}
         @Override List<Coowner> coowners(String slug) {
             return shared.stream().map(id->new Coowner(id,"b@example.org")).toList();
@@ -48,8 +54,17 @@ class PublicationTest {
         assertThrows(NotFoundException.class,()->service.access(2,slug));
         assertThrows(BadRequestException.class,()->service.grant(1,slug,"a@example.org"));
         assertThrows(BadRequestException.class,()->service.grant(1,slug,"missing@example.org"));
+        service.site="https://example.org";
+        service.mail=org.mockito.Mockito.mock(org.lachikhins.zanatiymore.common.MailDelivery.class);
+        service.tokens=org.mockito.Mockito.mock(org.lachikhins.zanatiymore.auth.JwtService.class);
+        org.mockito.Mockito.when(service.tokens.generateRefreshToken()).thenReturn("link");
+        org.mockito.Mockito.when(service.tokens.hashToken("link")).thenReturn("hash");
         service.grant(1,slug,"B@example.org");
-        assertEquals(1,service.grant(1,slug,"b@example.org").coowners().size());
+        assertTrue(service.mine(2).isEmpty());
+        assertThrows(BadRequestException.class,()->service.accept(3,"link"));
+        service.accept(2,"link");
+        assertThrows(BadRequestException.class,()->service.accept(2,"link"));
+        assertEquals(1,service.access(1,slug).coowners().size());
         assertFalse(service.access(2,slug).canManage());
         assertThrows(NotFoundException.class,()->service.grant(2,slug,"a@example.org"));
         assertThrows(NotFoundException.class,()->service.revoke(2,slug,1));
@@ -64,7 +79,7 @@ class PublicationTest {
 
     private Document edit(Document old,String title) {
         var card=new Card(title,"Команда","hockey","Регулярно","Игры",null,"","unknown",null,"",
-                "https://example.org",List.of(),List.of(new Venue("a","Санкт-Петербург","Адрес",59.94,30.3,true)),
+                "",List.of(),List.of(new Venue("a","Санкт-Петербург","Адрес",59.94,30.3,true)),
                 List.of(),List.of());
         return new Document(old==null?"":old.slug(),old==null?0:old.version(),true,card);
     }

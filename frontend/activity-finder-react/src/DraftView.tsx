@@ -28,9 +28,9 @@ function issues(c:Card,error:string){
   if(!c.venues.length)missing.push('добавьте площадку')
   c.venues.forEach((v,i)=>{
     if(!v.city.trim()||!v.address.trim())missing.push('укажите город и адрес площадки №'+(i+1))
-    if(!confirmed(v))missing.push('проверьте и подтвердите координаты площадки №'+(i+1))
+    if(!confirmed(v))missing.push('выберите дом на карте для площадки №'+(i+1))
   })
-  if(!web(c.contact))missing.push('укажите ссылку для связи')
+  if(c.contact?.trim()&&!web(c.contact))missing.push('укажите ссылку для связи')
   if(c.photos.some(p=>!web(p)&&!managedPhoto(p)))missing.push('проверьте ссылки на фото')
   if(c.age!=null&&(!Number.isInteger(c.age)||c.age<0||c.age>120))missing.push('проверьте возраст')
   if(['fixed','from'].includes(c.priceKind)&&(!c.amount||c.amount<1||!Number.isInteger(c.amount)))missing.push('проверьте стоимость')

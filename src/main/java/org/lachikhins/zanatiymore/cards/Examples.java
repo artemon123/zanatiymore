@@ -27,6 +27,12 @@ final class Examples {
         examples.populate();
         examples.populateOutskirts();
         examples.populatePrimorsky();
+        for (int i=0;i<8;i++) {
+            examples.add("series-"+i, i%2==0?"volleyball":"yoga",
+                    (i%2==0?"Волейбол":"Йога")+" · сеансы весь день "+(i+1),
+                    "Невский проспект, "+(20+i*2),"Центральный",59.935+i*.0004,30.319+i*.002,
+                    14,450,"08:00","Демонстрационное расписание. Группы сменяются каждый час.");
+        }
         return List.copyOf(examples.documents);
     }
 
@@ -43,7 +49,13 @@ final class Examples {
         boolean timed=section.equals("theater");
         boolean single=id.endsWith("-once");
         var rules=new ArrayList<Rule>();
-        if(!start.isEmpty()) {
+        if(id.startsWith("series-")) {
+            for(int hour=8;hour<23;hour++) {
+                rules.add(new Rule("hour"+hour,venue.id(),"fixed_start",today.toString(),
+                        today.plusDays(7).toString(),DAILY,LocalTime.of(hour,0).toString(),
+                        LocalTime.of(hour+1,0).toString(),false,""));
+            }
+        } else if(!start.isEmpty()) {
             var day=single?today.plusDays(1):today;
             String end=open?"20:00":LocalTime.parse(start).plusMinutes(90).toString();
             rules.add(new Rule(section,venue.id(),open?"open_window":timed?"timed_entry":"fixed_start",

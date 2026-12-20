@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
 import { api, qs } from './client'
 import type {
-  MediaKind, DraftPreview, CardAccess, CardDoc, Hit, Filters,
+  Remark, PublicProfile, Metrics, MediaKind, DraftPreview, CardAccess, CardDoc, Venue, Hit, Filters,
   ActivityDetail,
   ActivityFilter,
   ActivityListItem,
@@ -61,4 +61,25 @@ export const favoritesApi = {
 export const usersApi = {
   update: (profile:Pick<UserResponse,'firstName'|'lastName'|'phone'>) => api.patch<UserResponse>('/api/v1/users/me',profile),
   me: () => api.get<UserResponse>('/api/v1/users/me'),
+}
+
+export type House={city:string,street:string,house:string,lat:number|null,lon:number|null}
+export const addresses={
+  list:()=>api.get<Venue[]>('/api/v1/addresses'),
+  save:(v:Venue)=>api.post<Venue[]>('/api/v1/addresses',v),
+  remove:(id:string)=>api.delete<Venue[]>('/api/v1/addresses/'+id),
+  find:(query:{text:string}|{lat:number,lon:number})=>api.get<House[]>('/api/v1/addresses/find'+qs(query))
+}
+export const community={
+  accept:(token:string)=>api.post<void>('/api/v1/invitations/accept',{token}),
+  feedback:(body:string,email:string)=>api.post<void>('/api/v1/support',{body,email}),
+  profile:(id:number)=>api.get<PublicProfile>('/api/v1/profiles/'+id),
+  comment:(id:number,body:string)=>api.post<void>('/api/v1/profiles/'+id+'/comments',{body}),
+  stats:()=>api.get<Metrics>('/api/v1/admin'),
+  comments:(before?:number)=>api.get<Remark[]>('/api/v1/admin/comments'+qs({before})),
+  remove:(id:number)=>api.delete<void>('/api/v1/admin/comments/'+id)
+}
+export function track(kind:string,label:string){
+  fetch('/api/v1/events',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({kind,label}),keepalive:true}).catch(()=>{})
 }

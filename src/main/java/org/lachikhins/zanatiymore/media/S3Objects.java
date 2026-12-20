@@ -67,7 +67,7 @@ class S3Objects implements ObjectStore {
                 .header("x-amz-date",stamp).header("x-amz-content-sha256",hash)
                 .header("Authorization","AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+
                         ", SignedHeaders="+names+", Signature="+signature);
-        if (method.equals("PUT")) builder.header("Content-Type","image/webp");
+        if (method.equals("PUT")) builder.header("Content-Type",MediaService.mime(bytes));
         return builder.method(method,bytes.length==0?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(bytes)).build();
     }
 

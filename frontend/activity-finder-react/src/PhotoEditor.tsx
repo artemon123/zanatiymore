@@ -66,13 +66,13 @@ export default function PhotoEditor({kind,photos,change,lock}:Props){
         if(!gallery)next[0]=url
         else if(index!=null)next[index]=url
         else next.push(url)
+        update([...next])
       }
-      update(next)
     })
   }
   function picker(label:string,camera=false,index?:number){
     return <label className="pickFile">{camera?<Camera/>:<ImagePlus/>}{label}
-      <input type="file" accept="image/jpeg,image/png,image/webp" multiple={gallery&&!camera&&index==null}
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple={gallery&&!camera&&index==null}
         capture={camera?'environment':undefined} aria-label={label} onChange={e=>{
           const files=Array.from(e.target.files||[])
           e.target.value=''
@@ -91,7 +91,7 @@ export default function PhotoEditor({kind,photos,change,lock}:Props){
   }
   return <section className="photoEditor">
     <h4>{title} {gallery&&<small>{photos.length} / 10</small>}</h4>
-    <small>{gallery?'Первое фото — обложка. ':'Квадрат по центру. '}JPEG, PNG или WebP до 20 МБ</small>
+    <small>{gallery?'Первое фото — обложка. ':'Квадрат по центру. '}JPEG, PNG, WebP или HEIC (если поддерживается) до 20 МБ</small>
     {photos.map((url,i)=><div key={i+url} className={'photoItem '+kind}>
       <MediaImage privateView thumb url={url} alt={title+' '+(i+1)}/>
       <div>

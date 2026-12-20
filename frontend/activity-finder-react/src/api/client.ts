@@ -63,7 +63,7 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true,
 
   const res = await fetch(path, { ...options, headers })
 
-  const expiredSession = res.status === 401 || (res.status === 403 && path.startsWith('/api/v1/cards'))
+  const expiredSession = res.status === 401 || (res.status === 403 && ['/api/v1/cards','/api/v1/addresses','/api/v1/profiles/','/api/v1/invitations','/api/v1/admin','/api/v1/media/'].some(prefix=>path.startsWith(prefix)))
   if (expiredSession && retry && !path.startsWith('/api/v1/auth/') && getRefreshToken()) {
     if (!refreshPromise) {
       refreshPromise = refreshTokens().finally(() => {

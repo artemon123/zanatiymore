@@ -44,6 +44,12 @@ services:
       DB_PASSWORD: zanatiymore
       JWT_SECRET: zanatiymore-dev-secret-key-please-change-in-prod-0123456789
       CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      YANDEX_GEOCODER_KEY: ${YANDEX_GEOCODER_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-smtp.yandex.ru}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
       MEDIA_BACKEND: file
       MEDIA_DIRECTORY: /app/media
     volumes:

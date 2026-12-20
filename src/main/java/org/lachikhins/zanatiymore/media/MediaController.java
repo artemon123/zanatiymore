@@ -29,7 +29,7 @@ class MediaController {
     ResponseEntity<byte[]> image(@PathVariable UUID id,@PathVariable(required=false) String size,
                                 @AuthenticationPrincipal AppUserPrincipal user) {
         byte[] bytes=service.read(id,user==null?null:user.id(),size!=null);
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("image/webp"))
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(MediaService.mime(bytes)))
                 .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options","nosniff").body(bytes);
     }
 

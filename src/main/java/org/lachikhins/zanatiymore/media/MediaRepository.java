@@ -43,7 +43,7 @@ public class MediaRepository {
                     m.published OR
                     (m.card_slug IS NULL AND m.uploader_id=? AND (m.kind<>'avatar' OR m.in_draft)) OR
                     (m.in_draft AND (c.owner_id=? OR EXISTS
-                       (SELECT 1 FROM leisure_card_coowners WHERE card_slug=c.slug AND user_id=?)))
+                       (SELECT 1 FROM leisure_editors WHERE card_slug=c.slug AND user_id=?)))
                   ))
                 """,Boolean.class,id,user,user,user));
     }

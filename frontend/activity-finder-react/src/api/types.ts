@@ -86,9 +86,9 @@ export type Card = {
   title:string,organizer:string,category:string,format:string,description:string,age:number|null,level:string,
   priceKind:string,amount:number|null,unit:string,contact:string,logo?:string|null,photos:string[],venues:Venue[],rules:Rule[],changes:Change[]
 }
-export type CardDoc = {slug:string,version:number,published:boolean,card:Card}
+export type CardDoc = {slug:string,version:number,published:boolean,card:Card,profileId?:number|null}
 export type Slot = {id:string,venue:string,mode:string,start:string,end:string,last:string|null}
-export type Hit = {slug:string,card:Card,venue:Venue,distance:number|null,slots:Slot[]}
+export type Hit = {slug:string,card:Card,venue:Venue,distance:number|null,slots:Slot[],timeline?:Slot[]}
 export type Filters = {
   categories:string[],lat?:number,lon?:number,radius?:number,from?:string,until?:string,
   age?:number,priceKind?:string,format?:string,level?:string,maxPrice?:number,preset?:string
@@ -124,6 +124,10 @@ export interface ActivityFilter {
   page?: number
   size?: number
 }
-export type CardAccess={canManage:boolean,coowners:{id:number,email:string}[]}
+export type CardAccess={canManage:boolean,team:{id:number,email:string,name:string,phone:string|null,role:string}[],coowners:{id:number,email:string}[]}
 export type DraftPreview={version:number,slots:Slot[],scheduleError:string,html:string}
 export type MediaKind='avatar'|'photo'|'logo'
+export type Remark={id:number,body:string,name:string,created:string}
+export type PublicProfile={id:number,name:string,cards:{slug:string,title:string}[],comments:Remark[]}
+export type Metrics={users:number,organizers:number,profiles:number,published:number,views:number,visits:number,
+  events:{kind:string,label:string,hits:number}[]}

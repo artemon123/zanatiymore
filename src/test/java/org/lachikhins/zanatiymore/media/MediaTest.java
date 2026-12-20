@@ -47,4 +47,14 @@ class MediaTest {
         assertTrue(request.headers().firstValue("Authorization").orElseThrow().endsWith(
                 "Signature=0076e2a8b1508dca7cface797db3a0f6c818fba7e9b4445c3a620bf87ceaa361"));
     }
+
+    @org.junit.jupiter.api.Test void jpegFallbackIsDecodedAndBounded() throws Exception {
+        var bytes=new java.io.ByteArrayOutputStream();
+        var image=new java.awt.image.BufferedImage(120,80,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        javax.imageio.ImageIO.write(image,"jpg",bytes);
+        var data=bytes.toByteArray();
+        org.junit.jupiter.api.Assertions.assertEquals("image/jpeg",MediaService.mime(MediaService.normalize(data,480,524288)));
+        org.junit.jupiter.api.Assertions.assertThrows(org.lachikhins.zanatiymore.common.exception.BadRequestException.class,
+                ()->MediaService.normalize(data,100,524288));
+    }
 }

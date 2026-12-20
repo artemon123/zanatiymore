@@ -88,6 +88,12 @@ final class CardPage {
             if (s==focus) rows.insert(0,row);
             else rows.append(row);
         }
+        if (focus!=null) {
+            var bars=new StringBuilder();
+            for(var slot:dayAt(schedule(c),focus))
+                bars.append(slot.start()).append("/").append(slot.end()).append(",");
+            rows.insert(0,"<sea-day date='"+focus.start().toLocalDate()+"' bars='"+bars+"'></sea-day>");
+        }
         StringBuilder photos=new StringBuilder();
         boolean demo=doc.slug().startsWith("demo-");
         var gallery=new StringBuilder();
@@ -169,7 +175,7 @@ final class CardPage {
             figure img{flex:0 0 100%%;min-width:0}figure{scrollbar-color:#a6c2ff #154882}
             .gallery a{min-width:76px;padding:3px;flex:none}.gallery img{display:block;width:72px;height:48px;border-radius:8px}
             .gallery a:focus-visible{outline:2px solid turquoise}
-            </style></head><body><header><b>Море<br>занятий</b><span>Найди, чем заняться рядом и в удобное время</span>%s</header>
+            </style><script defer src="/sea-media/day.js"></script></head><body><header><b>Море<br>занятий</b><span>Найди, чем заняться рядом и в удобное время</span>%s</header>
             <main><div><figure id="photos">%s</figure>%s</div><div><em>%s</em><h1>%s</h1><h2>%s</h2>
             <p class=facts><span>%s</span><span>%s</span><span>%s</span></p><strong>%s</strong></div>
             <aside>%s%s</aside></main>

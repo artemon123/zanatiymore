@@ -16,6 +16,7 @@ import static org.lachikhins.zanatiymore.cards.Catalog.*;
 @RequiredArgsConstructor
 class CardController {
     private final CardService service;
+    private final CommunityRepository community;
     private static final String PATH="/spb/zanyatiya/";
 
     @GetMapping("/api/v1/map")
@@ -34,6 +35,13 @@ class CardController {
     @PostMapping("/api/v1/cards/{slug}/owners")
     Access grant(@PathVariable String slug,@Valid @RequestBody AddOwner request) {
         return service.grant(SecurityUtils.currentUserId(),slug,request.email());
+    }
+
+    record Invite(@NotBlank String token) {}
+    @PostMapping("/api/v1/invitations/accept")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void accept(@Valid @RequestBody Invite request){
+        service.accept(SecurityUtils.currentUserId(),request.token());
     }
 
     @DeleteMapping("/api/v1/cards/{slug}/owners/{id}")
@@ -60,7 +68,16 @@ class CardController {
     ResponseEntity<String> page(@PathVariable String slug,@RequestParam(required=false) String session,
                                 @RequestParam(required=false) String venue) {
         var doc=CardService.find(service.live(),slug);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(CardPage.render(doc,url(slug),session,service.now(),venue));
+        String html=CardPage.render(doc,url(slug),session,service.now(),venue);
+        Long id=doc.slug().startsWith("demo-")?null:community.publicId(slug);
+        if(id!=null){
+            var block=new StringBuilder("<h3>Комментарии об организации</h3>");
+            community.comments(id,Long.MAX_VALUE).stream().limit(5).forEach(c->
+                block.append("<p class=row>").append(CardPage.escape((String)c.get("body"))).append("</p>"));
+            block.append("<a href='/profile?id=").append(id).append("'>Все занятия организации и комментарии →</a>");
+            html=html.replace("</article></section>",block+"</article></section>");
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(html);
     }
 
     @GetMapping(value="/sitemap.xml",produces="application/xml;charset=UTF-8")

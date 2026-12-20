@@ -1,9 +1,11 @@
 # Zanatiymore — развёртывание
 
+Переменные SMTP, PUBLIC_SITE_URL и YANDEX_GEOCODER_KEY передаются серверу обоими файлами Compose. Перед запуском сверьте [настройки](../RUN.md). Миграция 013 добавляет организации, адреса, права, комментарии и статистику.
+
 Папка `deploy/` содержит всё для сборки и запуска приложения:
 
 - `Dockerfile` — многоэтапная сборка Spring Boot-образа (build → runtime JRE).
-- `docker-compose.yml` — локальный запуск Spring Boot и PostgreSQL. Задача `media-init` готовит том фотографий из образа PostgreSQL. Конфигурация `docker-compose.minio.yml` подключает MinIO по выбору. Переход на Yandex Object Storage [запланирован](../docs/MEDIA.md).
+- `docker-compose.yml` — локальный запуск Spring Boot и PostgreSQL. Задача `media-init` готовит том фотографий из образа PostgreSQL. Конфигурация `docker-compose.minio.yml` подключает MinIO по выбору. [Настройки хранилища](../docs/MEDIA.md).
 - `docker-compose.remote.yml` — запуск на ВМ из готового образа (без `build`).
 - [Яндекс Облако](yandex/README.md) — доставка React и Spring Boot на ВМ через GitHub Actions с HTTPS.
 - `k8s/` — манифесты Kubernetes (namespace, configmap, secret, postgres, app, kind-config).

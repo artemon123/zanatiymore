@@ -55,12 +55,35 @@ public class MediaService {
             throw new BadRequestException("Нужна фотография WebP подходящего размера");
     }
 
+    static String mime(byte[] bytes) {
+        return bytes.length>=2 && bytes[0]==-1 && bytes[1]==-40 ? "image/jpeg":"image/webp";
+    }
+
+    // Some mobile browsers export only JPEG/PNG. Decode bounded JPEG and discard metadata.
+    static byte[] normalize(byte[] data,int edge,int limit) {
+        if (!mime(data).equals("image/jpeg")) {
+            validate(data,edge,limit);
+            return data;
+        }
+        if(data.length>limit)throw new BadRequestException("Слишком большой JPEG");
+        var reader=javax.imageio.ImageIO.getImageReadersByFormatName("JPEG").next();
+        try(var in=new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(data))){
+            reader.setInput(in,true,true);
+            if(reader.getWidth(0)>edge||reader.getHeight(0)>edge)throw new IOException();
+            var out=new java.io.ByteArrayOutputStream();
+            if(!javax.imageio.ImageIO.write(reader.read(0),"jpeg",out)||out.size()>limit)throw new IOException();
+            return out.toByteArray();
+        }catch(IOException|IllegalArgumentException ex){
+            throw new BadRequestException("Проверьте размер и формат JPEG");
+        }finally{reader.dispose();}
+    }
+
     private String key(UUID id,boolean thumb) {return "photos/"+id+(thumb?"-thumb":"")+".webp";}
 
     String upload(long user,String kind,byte[] full,byte[] thumb) {
         if (!Set.of("photo","avatar","logo").contains(kind)) throw new BadRequestException("Неизвестный тип фото");
-        validate(full,kind.equals("photo")?1920:768,4*1024*1024);
-        validate(thumb,480,512*1024);
+        full=normalize(full,kind.equals("photo")?1920:768,4*1024*1024);
+        thumb=normalize(thumb,480,512*1024);
         UUID id=UUID.randomUUID();
         repository.reserve(id,user,kind);
         try {

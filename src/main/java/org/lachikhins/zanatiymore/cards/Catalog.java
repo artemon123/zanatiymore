@@ -103,9 +103,12 @@ public final class Catalog {
                     photos,venues,rules,changes,null);
         }
     }
-    public record Document(String slug, long version, boolean published, Card card) {}
+    public record Document(String slug, long version, boolean published, Card card, Long profileId) {
+        public Document(String slug,long version,boolean published,Card card){this(slug,version,published,card,null);}
+    }
     public record Coowner(long id,String email) {}
-    public record Access(boolean canManage,List<Coowner> coowners) {}
+    public record Contact(long id,String email,String name,String phone,String role) {}
+    public record Access(boolean canManage,List<Coowner> coowners,List<Contact> team) {}
     public record Slot(String id, String venue, String mode, LocalDateTime start, LocalDateTime end,
                        LocalDateTime last) {}
     public record Query(List<String> categories, Double lat, Double lon, Integer radius,
@@ -113,7 +116,7 @@ public final class Catalog {
                         String format, String level, Integer maxPrice, String preset,
                         String text, String district, LocalTime timeFrom, LocalTime timeTo,
                         String mode, String unit, String city, String sort, String direction) {}
-    public record Hit(String slug, Card card, Venue venue, Double distance, List<Slot> slots) {}
+    public record Hit(String slug, Card card, Venue venue, Double distance, List<Slot> slots, List<Slot> timeline) {}
 
     static boolean blank(String s) { return s == null || s.isBlank(); }
 
@@ -135,7 +138,7 @@ public final class Catalog {
     static void validate(Card c) {
         require(c!=null && !blank(c.title) && !blank(c.description) && !blank(c.organizer)
                 && !blank(c.category) && LABELS.containsKey(c.category), "Заполните название, организатора, категорию и описание");
-        require(web(c.contact), "Укажите публичную ссылку с https:// или http://");
+        require(blank(c.contact) || web(c.contact), "Укажите публичную ссылку с https:// или http://");
         require(c.photos!=null && c.photos.size()<=10 && c.photos.stream().allMatch(Catalog::photoUrl),
                 "Добавьте до 10 фотографий и проверьте ссылки");
         require(c.age==null || c.age>=0 && c.age<=120, "Проверьте возраст");
@@ -218,6 +221,13 @@ public final class Catalog {
         return 12742000*Math.asin(Math.sqrt(Math.min(1,a)));
     }
 
+    static List<Slot> dayAt(List<Slot> slots,Slot focus) {
+        if(focus==null) return List.of();
+        var day=focus.start.toLocalDate();
+        return slots.stream().filter(s->s.venue.equals(focus.venue) &&
+                s.start.isBefore(day.plusDays(1).atStartOfDay()) && s.end.isAfter(day.atStartOfDay())).toList();
+    }
+
     static List<Hit> search(List<Document> docs, Query q, LocalDateTime now, ToDoubleFunction<Venue> meters) {
         Set<String> categories=new HashSet<>();
         if(q.categories!=null) for(String id:q.categories) {
@@ -268,7 +278,7 @@ public final class Catalog {
                     if (v.id.equals(slot.venue) && (blank(q.mode)||q.mode.equals(slot.mode))
                             && matches(slot,from,until)) matching.add(slot);
                 if (!matching.isEmpty() || !strict && c.rules.isEmpty())
-                    hits.add(new Hit(doc.slug,c,v,distance,matching));
+                    hits.add(new Hit(doc.slug,c,v,distance,matching,dayAt(slots,matching.isEmpty()?null:matching.get(0))));
             }
         }
         if ("distance".equals(q.sort)) hits.sort(Comparator.comparing(Hit::distance,Comparator.nullsLast(Double::compare)));

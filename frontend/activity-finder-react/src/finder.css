@@ -322,3 +322,18 @@
   .finder .sheet{max-height:calc(100% - 120px)}
   .panelOpen .phoneBrand,.panelOpen .phoneCity{display:none}
 }
+.houseMap{height:320px;position:relative;margin:10px 0}
+.editor .houseMap aside.tools{position:absolute;display:grid;right:10px;top:15px}
+.houseInput [aria-pressed=true]{background:#5b3cc1}
+.planner{margin:12px 0}
+.planner summary{padding:10px 0;cursor:pointer}
+.planner .row button{white-space:normal}
+.editor .planner,.editor .houseInput{min-width:0;overflow-wrap:anywhere}
+.editor .planner small{display:block;margin:6px 0}
+.community{max-width:780px;margin:3vh auto;padding:24px;overflow-wrap:anywhere}
+.community textarea,.community label,.community input,.community>a.block{display:block;width:100%;margin:12px 0}
+.community .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.community .stats h2{margin:4px 0;color:#7affee}
+.owners{overflow-wrap:anywhere}
+.community input,.community textarea{padding:10px;background:#082a54;border:var(--edge);border-radius:10px}
+.community textarea{resize:vertical}

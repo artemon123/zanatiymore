@@ -9,7 +9,7 @@ export type Point=[number,number]
 export const center:Point=[59.9386,30.324]
 export const keyOf=(h:Hit)=>h.slug+'/'+h.venue.id
 type View={center:Point,zoom:number}
-function remember(v:View){sessionStorage.setItem('sea.view',JSON.stringify(v))}
+function saveSearchView(v:View){sessionStorage.setItem('sea.view',JSON.stringify(v))}
 
 function localView(position:Point,radius:number,host:HTMLDivElement|null):View{
   const side=Math.min(host?.clientWidth||360,host?.clientHeight||420)
@@ -49,9 +49,10 @@ function position({x,y}:{x:number,y:number}){
   return {left:'calc(50% + '+x+'px)',top:'calc(50% + '+y+'px)'}
 }
 
-export default function Places({hits,ready,query,select,selected,origin,locate}:{
-  hits:Hit[],ready:boolean,query:Filters,select:(id:string,group?:string[])=>void,selected:string,origin:(point:Point)=>void,locate:()=>void
+export default function Places({hits,ready,query,select,selected,origin,locate,house=false}:{
+  hits:Hit[],ready:boolean,query:Filters,select:(id:string,group?:string[])=>void,selected:string,origin:(point:Point)=>void,locate:()=>void,house?:boolean
 }){
+  const remember=(v:View)=>{if(!house)saveSearchView(v)}
   const host=useRef<HTMLDivElement>(null)
   const pins=useRef<HTMLDivElement>(null)
   const sheet=useRef<HTMLDivElement>(null)
@@ -60,11 +61,11 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
   const [widget,setWidget]=useState(!YANDEX_MAPS_API_KEY)
   const [startNearby]=useState(()=>{
     const navigation=performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming|undefined
-    return query.lat==null&&query.lon==null&&(!sessionStorage.getItem('sea.view')||navigation?.type==='reload')
+    return !house&&query.lat==null&&query.lon==null&&(!sessionStorage.getItem('sea.view')||navigation?.type==='reload')
   })
   const [view,setView]=useState<View>(()=>startNearby?{center,zoom:12}:JSON.parse(sessionStorage.getItem('sea.view')||'null')||{center,zoom:12})
   const nativeMap=useRef<YMap>(null)
-  const [pick,setPick]=useState(false)
+  const [pick,setPick]=useState(house)
   const [list,setList]=useState(false)
   const searchKey=JSON.stringify(query)
   const previousSearch=useRef(startNearby?searchKey:sessionStorage.getItem('sea.view')?sessionStorage.getItem('sea.query.v2'):null)
@@ -202,13 +203,13 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
       position=[(north+south)/2,(east+west)/2]
       scale=Math.max((north-south)/height,(east-west)*Math.cos(position[0]*Math.PI/180)/width)*111195/2
     }else if(query.lat!=null&&query.lon!=null)position=[query.lat,query.lon]
-    const zoom=scale?Math.floor(Math.log2(0.5*156543*Math.cos(position[0]*Math.PI/180)/scale)):hits.length?14:12
-    move({center:position,zoom:Math.max(3,Math.min(16,zoom))})
+    const zoom=house&&query.lat!=null?17:scale?Math.floor(Math.log2(0.5*156543*Math.cos(position[0]*Math.PI/180)/scale)):hits.length?14:12
+    move({center:position,zoom:Math.max(3,Math.min(house?18:16,zoom))})
   },[ready,searchKey,hits])
   useEffect(()=>{
     if(!map)return
     const click=(e:YMap)=>{
-      if(pick){handlers.current.origin(e.get('coords'));setPick(false)}
+      if(pick){handlers.current.origin(e.get('coords'));setPick(house)}
       else handlers.current.select('')
     }
     map.events.add('click',click)
@@ -274,7 +275,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
         if(Math.hypot(dx,dy)>5)move({...view,center:point(dx,dy)})
         else if(pick){
           const rect=host.current!.getBoundingClientRect()
-          origin(point(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2));setPick(false)
+          origin(point(e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2));setPick(house)
         }else select('')
       }}/>
       {query.lat!=null&&query.lon!=null&&<span className="originDot" style={position(offset(query.lat,query.lon))}/>}
@@ -287,7 +288,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
         return <button key={keyOf(g.items[0])} className="mapMarker" style={position(offset(hit.venue.lat!,hit.venue.lon!))}
           aria-pressed={!!current} title={title} aria-label={title} onClick={()=>{
             setList(false)
-            if(pick){origin([hit.venue.lat!,hit.venue.lon!]);setPick(false)}
+            if(pick){origin([hit.venue.lat!,hit.venue.lon!]);setPick(house)}
             else select(keyOf(hit),g.items.map(keyOf))
           }}>
           <span><TopicIcon category={hit.card.category}/></span>
@@ -303,9 +304,9 @@ export default function Places({hits,ready,query,select,selected,origin,locate}:
       {(widget||map)&&<>
         <button title="Приблизить" onClick={()=>zoomBy(1)}><Plus/></button>
         <button title="Отдалить" onClick={()=>zoomBy(-1)}><Minus/></button>
-        <button title="Выбрать точку" className={pick?'pickPoint active':'pickPoint'} onClick={()=>setPick(!pick)}><MapPin/></button>
+        {!house&&<button title="Выбрать точку" className={pick?'pickPoint active':'pickPoint'} onClick={()=>setPick(!pick)}><MapPin/></button>}
       </>}
-      <button title="Моя геопозиция" onClick={locate}><LocateFixed className="desktop"/><Navigation className="mobile"/></button>
+      {!house&&<button title="Моя геопозиция" onClick={locate}><LocateFixed className="desktop"/><Navigation className="mobile"/></button>}
     </aside>
     <div className="mapNote">{pick?'Укажите точку на карте':!widget&&!map?'Загрузка Яндекс Карт…':''}</div>
     {ready&&count>0&&<div className="results">

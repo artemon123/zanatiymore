@@ -7,6 +7,8 @@ import org.lachikhins.zanatiymore.media.MediaService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.lachikhins.zanatiymore.auth.JwtService;
+import org.lachikhins.zanatiymore.common.MailDelivery;
 import java.io.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,9 @@ class CardService {
     private final MediaRepository media;
     private final List<Document> examples;
     private FixtureCatalog fixtures;
+    @Autowired MailDelivery mail;
+    @Autowired JwtService tokens;
+    @Value("${PUBLIC_SITE_URL:}") String site;
 
     @Autowired
     void configureFixtures(@Value("${app.cards.fixtures:}") String path, ObjectMapper mapper) throws IOException {
@@ -47,9 +52,31 @@ class CardService {
 
     Access access(long user,String slug) {
         if (Objects.equals(repository.creator(slug,false),user))
-            return new Access(true,repository.coowners(slug));
+            return new Access(true,repository.coowners(slug),repository.contacts(slug));
         find(mine(user),slug);
-        return new Access(false,List.of());
+        return new Access(false,List.of(),repository.contacts(slug).stream().filter(c->!"Приглашён".equals(c.role())).toList());
+    }
+
+    @Transactional
+    public Access grant(long user,String slug,String email){
+        requireCreator(user,slug);
+        String address=email.strip().toLowerCase(Locale.ROOT);
+        Long id=repository.account(address);
+        require(id!=null,"Пользователь не зарегистрирован");
+        require(id!=user,"Вы уже владелец");
+        require(site.startsWith("https://")||site.startsWith("http://localhost:"),"Настройте PUBLIC_SITE_URL");
+        String secret=tokens.generateRefreshToken();
+        require(repository.invite(slug,id,tokens.hashToken(secret)),"Сохраните название организации или проверьте действующие права");
+        var doc=find(mine(user),slug);
+        mail.send(address,"Приглашение", "Вас приглашают стать администратором организации «"+
+                doc.card().organizer().replaceAll("[\\r\\n]"," ")+"». Войдите под приглашённой почтой и подтвердите доступ в течение 7 дней.\n"+
+                site.replaceFirst("/$","")+"/editor#invite="+secret);
+        return access(user,slug);
+    }
+
+    @Transactional
+    public void accept(long user,String token){
+        require(repository.accept(user,tokens.hashToken(token)),"Войдите под приглашённой почтой или запросите новую ссылку");
     }
 
     private void requireCreator(long user,String slug) {
@@ -57,22 +84,13 @@ class CardService {
             throw new NotFoundException("Управление доступом недоступно");
     }
 
-    @Transactional
-    public Access grant(long user,String slug,String email) {
-        requireCreator(user,slug);
-        Long id=repository.account(email.strip().toLowerCase(Locale.ROOT));
-        require(id!=null,"Аккаунт с этой почтой не найден. Сначала нужно зарегистрироваться.");
-        require(id!=user,"Вы уже создатель этой карточки");
-        repository.grant(slug,id);
-        return new Access(true,repository.coowners(slug));
-    }
 
     @Transactional
     public Access revoke(long user,String slug,long id) {
         requireCreator(user,slug);
         require(id!=user,"Нельзя удалить создателя карточки");
         repository.revoke(slug,id);
-        return new Access(true,repository.coowners(slug));
+        return new Access(true,repository.coowners(slug),repository.contacts(slug));
     }
 
     static Document find(List<Document> docs,String slug) {
@@ -85,7 +103,11 @@ class CardService {
         require(d.card()!=null && Set.of("save","publish","hide").contains(action),"Проверьте запрос");
         if (d.slug()==null || d.slug().isEmpty()) {
             String slug=UUID.randomUUID().toString();
-            repository.create(slug,owner);
+            if(d.profileId()==null)repository.create(slug,owner);
+            else {
+                repository.create(slug,repository.profileCreator(owner,d.profileId(),d.card().organizer()));
+                repository.attach(slug,d.profileId());
+            }
             d=new Document(slug,1,false,d.card());
         } else {
             find(mine(owner),d.slug());

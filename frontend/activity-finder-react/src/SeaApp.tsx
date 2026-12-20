@@ -9,7 +9,9 @@ import {cardsApi} from './api/endpoints'
 import Places,{keyOf,type Point} from './Places'
 import MediaImage from './MediaImage'
 import TopicIcon from './TopicIcon'
-import Editor from './Editor'
+import Community from './Community'
+import {track} from './api/endpoints'
+import Editor,{Login} from './Editor'
 
 import {Cover,price,time,priceKinds,categories,names} from './CardDisplay'
 import SearchFilters,{ageLabel,clearPoint,directions,modes,periodChange,periods,pointName,sorts,units} from './SearchFilters'
@@ -91,6 +93,7 @@ function Finder(){
       if(!draft)setDraftGroup(savedGroup)
       if(!draft||patch)edit({...q,...patch})
     }else{setDraftGroup(undefined);edit(null)}
+    track('tab',next)
     setPanel(next)
   }
   function finishDraft(){
@@ -110,6 +113,15 @@ function Finder(){
   const [nearby,setNearby]=useState<string[]>([])
   const [message,notify]=useState('')
   const [reload,retry]=useState(0)
+  const term=query.text?.trim()||''
+  const selectedCategories=query.categories.join(',')
+  useEffect(()=>{
+    const timer=setTimeout(()=>{
+      if(term)track('search',term)
+      for(const id of selectedCategories.split(','))if(names[id])track('category',names[id])
+    },800)
+    return ()=>clearTimeout(timer)
+  },[term,selectedCategories])
   const data=useResults(query,reload),pending=useResults(draft,reload)
   const savedData=useResults(panel==='favorites'?reset:null,reload)
   const listData=panel==='favorites'?savedData:data
@@ -204,7 +216,7 @@ function Finder(){
       <div className="desktop">{filters}{chips}</div>
       <MobileBar panel={panel} q={q} update={update} open={openPanel}/>
       <div className="stage">
-        <Places hits={data?.hits||[]} ready={!!data&&!data.error} query={query} selected={selected} select={(key,keys=[])=>{select(key);setNearby(keys)}} origin={origin} locate={locate}/>
+        <Places hits={data?.hits||[]} ready={!!data&&!data.error} query={query} selected={selected} select={(key,keys=[])=>{if(key)track('tab','preview');select(key);setNearby(keys)}} origin={origin} locate={locate}/>
         {active&&!panel&&<Preview saved={favorites.includes(active.slug)} save={()=>toggleFavorite(active.slug)} key={selected} hit={active} nearby={nearby.filter(id=>data?.hits.some(h=>keyOf(h)===id))} select={select} close={()=>select('')}/>}
         {(message||!data?.hits.length)&&<div className="notice panel" role="status">{message||(!data?'Ищем занятия…':data.error||'Ничего не найдено')}
           {message?<button onClick={()=>notify('')}>ОК</button>:data?.error?<button onClick={()=>retry(reload+1)}>Повторить</button>:data&&<button onClick={()=>apply(reset)}>Сбросить</button>}</div>}
@@ -226,7 +238,7 @@ function Finder(){
         <MobileList hits={listData.hits} favorites={favorites} schedule={panel==='schedule'} toggle={toggleFavorite}/>}
     </section>}
     <nav className="mobile dock" aria-label="Навигация">
-      <button aria-current={!panel||panel==='filters'?'page':undefined} onClick={()=>{finishDraft();select('');apply(reset)}}><House/>Главная</button>
+      <button aria-current={!panel||panel==='filters'?'page':undefined} onClick={()=>{track('tab','home');finishDraft();select('');apply(reset)}}><House/>Главная</button>
       <button aria-current={panel==='search'?'page':undefined} onClick={()=>openPanel('search')}><Search/>Поиск</button>
       <a href="/editor"><SquarePlus/>Добавить</a>
       <button aria-current={panel==='favorites'?'page':undefined} onClick={()=>openPanel('favorites')}><Heart/>Избранное</button>
@@ -235,7 +247,20 @@ function Finder(){
   </main>
 }
 export default function SeaApp(){
-  const editor=location.pathname==='/editor'
+  const path=location.pathname
+  const editor=path==='/editor'
+  const [logged,setLogged]=useState(!!getAccessToken())
+  useEffect(()=>{
+    const timer=setTimeout(()=>{
+      track('page',path.slice(1)||'map')
+      if(!sessionStorage.getItem('sea.visit')){
+        sessionStorage.setItem('sea.visit','1');track('visit','site')
+      }
+    },0)
+    return ()=>clearTimeout(timer)
+  },[path])
+  if(path==='/admin'&&!logged)return <Login done={()=>setLogged(true)}/>
+  if(['/support','/profile','/admin'].includes(path))return <Community/>
   return <><header className={editor?'':'finderHeader desktop'}>
     <a className="brand" href="/"><img src="/sea-media/brand.svg" alt=""/>{editor?<>Море<br/>занятий</>:<>Занятия<br/>рядом</>}</a>
     <small>{editor?<>Найди, чем заняться рядом<br/> и в удобное время</>:<>Хобби, спорт и мероприятия<br/>в твоём городе</>}</small>
