@@ -65,7 +65,6 @@ function Preview({hit,close,nearby,select,saved,save}:{saved:boolean,save:()=>vo
 }
 function Finder(){
   const [query,apply]=useState<Filters>(restoreQuery)
-  const [openGroup,setOpenGroup]=useState(false)
   const [draft,edit]=useState<Filters|null>(null)
   const [savedGroup,setGroup]=useState(()=>{
     const saved=sessionStorage.getItem('sea.group')||'sport'
@@ -173,26 +172,20 @@ function Finder(){
   }
   const catalog=<div className="catalog panel">
     <button className={'allCategories'+(!q.categories.length?' active':'')} aria-pressed={!q.categories.length}
-      onClick={()=>{setOpenGroup(false);update({categories:[]})}}><LayoutGrid/>Все категории</button>
+      onClick={()=>update({categories:[]})}><LayoutGrid/>Все категории</button>
     <div aria-label="Категории" role="group">
       {Object.entries(categories).map(([id,{title,items}])=>{
         const included=q.categories.some(x=>x===id||items[x])
-        return <button key={id} aria-pressed={included} aria-expanded={id===group&&(!!draft||openGroup)}
-          className={id===group&&included?'active':''} onClick={()=>{
-            if(!draft){
-              if(openGroup&&id===group){setOpenGroup(false);return}
-              setOpenGroup(true)
-            }
-            chooseGroup(id)
-          }}>
+        return <button key={id} aria-pressed={included} aria-expanded={id===group}
+          className={id===group&&included?'active':''} onClick={()=>chooseGroup(id)}>
           <SectionIcon id={id}/>{title}<ChevronRight/></button>
       })}
     </div>
-    {(draft||openGroup)&&<div key={group} aria-label={categories[group].title} role="group">
+    <div key={group} aria-label={categories[group].title} role="group">
       <button aria-pressed={q.categories.includes(group)} onClick={()=>chooseGroup(group,true)}>Все в разделе</button>
       {Object.entries(section).map(([id,name])=>
         <button key={id} aria-pressed={q.categories.includes(id)} onClick={()=>toggle(id)}><TopicIcon category={id}/>{name}</button>)}
-    </div>}
+    </div>
   </div>
   const extraFilters=[
     ['text',q.text],['age',q.age!=null?ageLabel(q.age):''],['level',q.level],['format',q.format],
@@ -209,7 +202,7 @@ function Finder(){
   return <main className={'finder'+(panel?' panelOpen':'')}>
     <aside className="desktop side">{catalog}
       <button className="evening" onClick={()=>update(periodChange('evening'))}>
-        <strong>Чем заняться сегодня вечером?</strong><small>Подборка активностей рядом с тобой</small><ChevronRight/>
+        <strong>Чем заняться сегодня вечером?</strong><small>Показать занятия на карте</small><ChevronRight/>
       </button>
     </aside>
     <section className="workspace">
