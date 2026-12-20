@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE. -->
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Море занятий · Макеты с Яндекс Картами</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#051e40;color:white;font:16px/1.4 Arial,sans-serif}
+  nav{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:12px}
+  a{color:inherit;text-decoration:none;padding:8px 12px;border:1px solid #ffffff50;border-radius:16px}
+  a[aria-current],a:hover{background:#6936de}
+  main{position:relative;margin:auto;width:min(100%,140vh,1536px)}
+  img{display:block;width:100%}
+  iframe,.detail{position:absolute;border:0}
+  iframe{background:white}
+  .detail{inset:0;pointer-events:none}
+  .desktop iframe{inset:17.65% auto auto 28.84%;width:69.7%;height:77.3%;border-radius:1.6%}
+  .desktop .detail{clip-path:inset(18.9% 38.6% 9.9% 29.5% round 2.7%)}
+  .wide{width:min(100%,120vh,1280px)}
+  .wide iframe{left:29%;top:19.7%;width:71%;height:80.3%;border-radius:12px}
+  .wide .detail{clip-path:inset(20.3% 43.8% 27% 29.6% round 1.6%)}
+  .phone{width:min(100%,62vh,600px)}
+  .phone iframe{left:9.4%;top:21.15%;width:81.2%;height:22.9%;border-radius:15px 15px 0 0}
+  .preview iframe{top:21.9%;height:26.4%}
+  .phone .detail{display:none}
+  footer{text-align:center;padding:16px;font-size:14px}
+</style>
+<nav aria-label="Макеты">
+  <a href="#01" data-image="screens/01-desktop-map.png" data-layout="desktop">01 · Компьютер</a>
+  <a href="#05" data-image="screens/05-mobile-map-filters.jpg" data-layout="phone">05 · Фильтры</a>
+  <a href="#06" data-image="screens/06-mobile-map-preview.jpg" data-layout="phone preview">06 · Превью</a>
+  <a href="#new-desktop" data-image="new/IMG_20261215_173716.jpg" data-layout="wide">Новый · Компьютер</a>
+  <a href="#new-mobile" data-image="new/IMG_20261215_173610.jpg" data-layout="phone">Новый · Телефон</a>
+</nav>
+<main>
+  <img id="screenImage" alt="">
+  <iframe title="Яндекс Карты, Санкт-Петербург" allowfullscreen></iframe>
+  <img class="detail" alt="">
+</main>
+<footer>Карту можно двигать и масштабировать. Для загрузки Яндекс Карт нужен интернет.</footer>
+<script>
+  const links = [...document.querySelectorAll('nav a')]
+  const stage = document.querySelector('main')
+  const frame = stage.querySelector('iframe')
+  function showScreen() {
+    const active = links.find(link => link.hash === location.hash) || links[0]
+    for (const link of links) link.removeAttribute('aria-current')
+    active.setAttribute('aria-current', 'page')
+    stage.className = active.dataset.layout
+    for (const img of stage.querySelectorAll('img')) img.src = active.dataset.image
+    stage.querySelector('#screenImage').alt = active.textContent
+    const phone = stage.classList.contains('phone')
+    const params = new URLSearchParams({
+      ll: phone ? '30.324,59.9386' : '30.260,60.009',
+      z: phone ? '12' : '13', l: 'map', lang: 'ru_RU',
+      pt: phone ? '30.324,59.9386,pm2vvm~30.298,59.944,pm2vvm~30.345,59.931,pm2vvm'
+                : '30.260,60.009,pm2vvm~30.282,60.006,pm2vvm~30.290,60.022,pm2vvm'
+    })
+    frame.src = 'https://yandex.ru/map-widget/v1/?' + params
+  }
+  window.addEventListener('hashchange', showScreen)
+  showScreen()
+</script>
+</html>
