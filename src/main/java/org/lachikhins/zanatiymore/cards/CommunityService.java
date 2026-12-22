@@ -31,6 +31,10 @@ class CommunityService {
         mail.send(MailDelivery.ADMIN,"Поддержка",sender+(blank(email)?"":"\nАдрес для ответа: "+email)+"\n\n"+body.strip());
     }
 
+    long visit(){
+        return db.registerVisit();
+    }
+
     void event(String kind,String value){
         String label=Objects.toString(value,"").strip().toLowerCase(Locale.ROOT);
         boolean valid=switch(Objects.toString(kind,"")){

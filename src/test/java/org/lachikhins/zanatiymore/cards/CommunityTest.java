@@ -15,6 +15,18 @@ class CommunityTest {
     private final CommunityRepository db=mock(CommunityRepository.class);
     private final CommunityService service=new CommunityService(db,mail);
 
+    @Test void eachVisitReturnsUpdatedTotal() throws Exception {
+        var api=org.springframework.test.web.servlet.setup.MockMvcBuilders
+            .standaloneSetup(new CommunityController(db,service)).build();
+        when(db.registerVisit()).thenReturn(42L,43L);
+        for(long total : new long[]{42L,43L}){
+            var response=api.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .post("/api/v1/visitors")).andReturn().getResponse();
+            assertEquals(200,response.getStatus());
+            assertEquals("{\"total\":"+total+"}",response.getContentAsString());
+        }
+    }
+
     @Test void actualHttpMapAndPublicPage() throws Exception {
         var cards=mock(CardRepository.class);
         var media=mock(org.lachikhins.zanatiymore.media.MediaRepository.class);

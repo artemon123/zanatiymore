@@ -11,6 +11,10 @@ import org.lachikhins.zanatiymore.common.exception.NotFoundException;
 @RequiredArgsConstructor
 class CommunityRepository {
     private final JdbcTemplate db;
+    long registerVisit(){
+        return db.queryForObject("UPDATE visitor_counter SET total=total+1 RETURNING total",Long.class);
+    }
+
     void count(String kind,String label){
         db.update("""
             INSERT INTO site_stats(day,kind,label) VALUES ((now() AT TIME ZONE 'Europe/Moscow')::date,?,?)

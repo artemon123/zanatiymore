@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {Invitation} from './Community'
 import HouseInput from './HouseInput'
 import {addresses} from './api/endpoints'
@@ -235,6 +235,8 @@ export default function Editor(){
   const [conflict,setConflict]=useState(false)
   const [book,setBook]=useState<Venue[]>([])
   const [place,setPlace]=useState(venue)
+  const addressBook=useRef<HTMLDetailsElement>(null)
+  const addressHeading=useRef<HTMLHeadingElement>(null)
   const [quick,setQuick]=useState<Rule>()
   const [target,setTarget]=useState('')
   const [published,showPublished]=useState(false)
@@ -423,6 +425,11 @@ export default function Editor(){
         <div className="row">
           <button onClick={()=>showPublished(!published)} aria-expanded={published}>Мои опубликованные занятия</button>
           <button onClick={()=>open()}><Plus/> Добавить новое занятие</button>
+          <button type="button" aria-controls="addressBook" onClick={()=>{
+            if(addressBook.current)addressBook.current.open=true
+            addressHeading.current?.focus({preventScroll:true})
+            addressHeading.current?.scrollIntoView({block:'start'})
+          }}><Plus/> Добавить адрес</button>
           <button className="active" onClick={()=>{
             if(quick){setQuick(undefined);return}
             if(dirty){tell('Сохраните изменения перед добавлением расписания');return}
@@ -432,9 +439,10 @@ export default function Editor(){
         </div>
         {published&&<div>{!docs.some(d=>d.published)&&<p>Пока нет опубликованных занятий</p>}
           {docs.filter(d=>d.published).map(d=><button key={d.slug} onClick={()=>open(d)}>{d.card.title||d.slug}</button>)}</div>}
-        <details><summary>Мои адреса · {book.length}</summary>
+        <details id="addressBook" ref={addressBook}><summary>Мои адреса · {book.length}</summary>
           {book.map(v=><p key={v.id}>{v.city}, {v.address} <button onClick={()=>updateBook(addresses.remove(v.id))}>Убрать из справочника</button></p>)}
-          <HouseInput value={place} change={setPlace}/>
+          <h3 ref={addressHeading} tabIndex={-1}>Новый адрес</h3>
+          <HouseInput key={place.id} value={place} change={setPlace}/>
           <button disabled={!place.confirmed} onClick={()=>updateBook(addresses.save(place),true)}>Сохранить адрес</button>
         </details>
         {quick&&<div className="block">

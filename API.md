@@ -46,6 +46,7 @@ GET /api/v1/map?categories=volleyball&categories=masterclass&lat=59.9386&lon=30.
 | POST /profiles/{id}/comments | После входа, body до 1500 символов, интервал 10 секунд, 204 |
 | POST /support | Всем, body до 3000 символов и необязательный email. Успех 204, ограничение 429, сбой SMTP 503 |
 | POST /events | Всем, kind и label. Типы visit, page, tab, search, category. Успех 204 |
+| POST /visitors | Всем, без тела. При каждом запросе прибавляет единицу и возвращает число посещений в формате `{"total":42}`. |
 | GET /admin · GET /admin/comments?before={id} · DELETE /admin/comments/{id} | Только ADMIN. Сводка, комментарии по 50 от новых к старым, удаление с ответом 204 |
 
 Предпросмотр возвращает предстоящие сеансы с учётом переносов и отмен. Для неполного расписания `slots` пуст, а `scheduleError` содержит причину. Если расписания просто нет, ошибка пустая. Клиент сверяет версию ответа с открытым черновиком. HTML оставлен для совместимости.

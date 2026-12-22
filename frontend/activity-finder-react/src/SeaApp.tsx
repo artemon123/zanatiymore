@@ -10,7 +10,8 @@ import Places,{keyOf,type Point} from './Places'
 import MediaImage from './MediaImage'
 import TopicIcon from './TopicIcon'
 import Community from './Community'
-import {track} from './api/endpoints'
+import {registerVisit,track} from './api/endpoints'
+import './visitor-count.css'
 import Editor,{Login} from './Editor'
 
 import {Cover,price,time,priceKinds,categories,names} from './CardDisplay'
@@ -240,6 +241,25 @@ function Finder(){
   </main>
 }
 export default function SeaApp(){
+  return <><Page/><VisitorCounter/></>
+}
+
+let visitRequest: ReturnType<typeof registerVisit> | undefined
+
+function VisitorCounter(){
+  const [total,setTotal]=useState<number>()
+  useEffect(()=>{
+    visitRequest ??= registerVisit()
+    visitRequest.then(({total})=>{
+      if(Number.isSafeInteger(total)&&total>0)setTotal(total)
+    }).catch(()=>{/* При недоступной статистике скрываем счётчик. */})
+  },[])
+  return total===undefined?null:<span className="visitorCount">
+    <Users size={14} aria-hidden="true"/>Посещений: {total.toLocaleString('ru-RU')}
+  </span>
+}
+
+function Page(){
   const path=location.pathname
   const editor=path==='/editor'
   const [logged,setLogged]=useState(!!getAccessToken())

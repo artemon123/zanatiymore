@@ -20,6 +20,7 @@ class CommunityController {
     private final CommunityService service;
     record Feedback(@Email @Size(max=255) String email,String body){}
     record Event(String kind,String label){}
+    record Visitors(long total){}
     record Comment(String body){}
 
     @PostMapping("/support") @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -28,6 +29,11 @@ class CommunityController {
             throw new org.lachikhins.zanatiymore.common.exception.UnauthorizedException("Войдите повторно или отправьте как гость");
         service.support(user,request.getRemoteAddr(),data.email(),data.body());
     }
+    @PostMapping("/visitors")
+    Visitors visit(){
+        return new Visitors(service.visit());
+    }
+
     @PostMapping("/events") @ResponseStatus(HttpStatus.NO_CONTENT)
     void event(@RequestBody Event e){service.event(e.kind(),e.label());}
 

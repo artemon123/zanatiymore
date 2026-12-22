@@ -49,6 +49,7 @@ tasks.named('jar') {
 
 test {
     useJUnitPlatform()
+    inputs.file('more-zanyatiy-start-kit/fixtures.json')
 }
 
 tasks.withType(JavaCompile).configureEach {

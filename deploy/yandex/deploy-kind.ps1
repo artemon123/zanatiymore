@@ -91,7 +91,7 @@ try {
             if (!$SkipBuild) {
                 if (!(Test-Path node_modules)) { Invoke-CheckedCommand npm.cmd @('ci') }
                 Invoke-CheckedCommand node @('--test','tests/draft-view.test.mjs')
-                Invoke-CheckedCommand npm.cmd @('run','build','--','--configLoader','runner')
+                Invoke-CheckedCommand npm.cmd @('run','build')
             }
             if (!(Test-Path dist/index.html)) { throw 'Frontend build missing' }
             Copy-Item dist "$stage/dist" -Recurse

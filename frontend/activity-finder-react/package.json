@@ -7,10 +7,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build --configLoader runner",
     "preview": "vite preview",
     "check:protected": "node tests/protected.mjs",
-    "test:visual": "npm run build -- --configLoader runner && node tests/visual.mjs"
+    "test:visual": "npm run build && node tests/visual.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

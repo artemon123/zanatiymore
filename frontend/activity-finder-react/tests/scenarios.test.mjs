@@ -37,12 +37,14 @@ function scenario(){
   const slots=[8,9,10].map((n,i)=>({id:'s'+i,venue:'a',mode:'fixed_start',start:'2030-01-01T'+String(n).padStart(2,'0')+':00',end:'2030-01-01T'+String(n+1).padStart(2,'0')+':00'}))
   const doc={slug:'match',published:true,version:1,card,profileId:1}
   const log=[]
+  const book=location.search==='?address'?[]:[venue]
   const realFetch=window.fetch.bind(window)
   window.fetch=async(path,options={})=>{
     const route=path.split('?')[0].replace('/api/v1/','')
     const body=options.body&&typeof options.body==='string'?JSON.parse(options.body):null
     log.push({route,body,upload:options.body instanceof FormData?options.body.get('full')?.type:null})
-    const data={'media/photo':{url:'/api/v1/media/11111111-2222-3333-4444-555555555555'},map:[{slug:'match',card,venue,slots}],cards:[doc],addresses:[venue],
+    if(route==='addresses'&&options.method==='POST')book.push(body)
+    const data={'media/photo':{url:'/api/v1/media/11111111-2222-3333-4444-555555555555'},map:[{slug:'match',card,venue,slots}],cards:[doc],addresses:book,
       'addresses/find':[{city:venue.city,street:'Невский проспект',house:'10',lat:venue.lat,lon:venue.lon}],
       'users/me':{id:7,role:'ADMIN',email:'test@example.org'},'users/me/avatar':{url:''},
       'cards/save':body,'cards/match/owners':{canManage:true,team:[{role:'Владелец',email:'test@example.org',id:7}],coowners:[]},
@@ -114,6 +116,20 @@ function scenario(){
         check(log.some(x=>x.upload==='image/jpeg'),'Резервный JPEG')
         await wait();button('Сохранить черновик');await wait()
         check(log.some(x=>x.route==='cards/save'&&x.body.card.photos.length===1),'Фото привязано к черновику')
+      }else if(url==='/editor'&&location.search==='?address'){
+        button('Добавить адрес');await wait()
+        check(one('#addressBook').open&&one('#addressBook h3')===document.activeElement,'Переход к форме адреса')
+        const fields=document.querySelectorAll('#addressBook .fields input')
+        change(fields[0],'Невский проспект');await wait();change(fields[1],'10');await wait()
+        one('#addressBook .houseInput button:not([aria-pressed])').click();await wait()
+        one('#addressBook button.wide').click();await wait()
+        button('Сохранить адрес');await wait()
+        check(book.length===1&&book[0].confirmed&&book[0].address===venue.address,'Справочник')
+        check(!log.some(x=>x.route==='cards/save')&&one('#addressBook .fields input').value==='','Адрес без создания карточки')
+        button('Добавить расписание');await wait()
+        check(one('.planner .fields select').textContent.includes(venue.address),'Адрес для расписания')
+        change(one('#pane2 select'),book[0].id);await wait()
+        check(one('#pane2 .houseInput p')?.textContent.includes(venue.address),'Адрес из справочника в карточке')
       }else if(url==='/editor'){
         button('Мои опубликованные занятия');await wait()
         button(card.title);await wait()
@@ -153,6 +169,8 @@ for(const [name,path,width] of [
   ['Карта, метка, превью и фильтры','/',1366],
   ['Телефон, метка, панель дат','/',390],
   ['Редактор, команда, плюс, дом','/editor',390],
+  ['Личный справочник на телефоне','/editor?address',390],
+  ['Личный справочник на компьютере','/editor?address',1366],
   ['Приглашение администратора','/editor#invite=test',390],
   ['Телефон без экспорта WebP, привязка JPEG к черновику','/editor?photo',390],
   ['Обращение гостя','/support',390],

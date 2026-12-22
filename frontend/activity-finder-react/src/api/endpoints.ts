@@ -3,6 +3,7 @@ import { api, qs } from './client'
 import type {
   Remark, PublicProfile, Metrics, MediaKind, DraftPreview, CardAccess, CardDoc, Venue, Hit, Filters,
   ActivityDetail,
+  VisitorCount,
   ActivityFilter,
   ActivityListItem,
   PageResponse,
@@ -10,6 +11,8 @@ import type {
   TokenResponse,
   UserResponse,
 } from './types'
+
+export const registerVisit = () => api.post<VisitorCount>('/api/v1/visitors')
 
 export const authApi = {
   login: (body: { email: string; password: string }) => api.post<TokenResponse>('/api/v1/auth/login', body),
