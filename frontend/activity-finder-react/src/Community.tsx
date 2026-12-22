@@ -95,6 +95,6 @@ function Admin(){
 export default function Community(){
   return <main className="panel community">
     <div className="row"><a href="/">← На карту</a><a href="/editor">Мои занятия</a><a href="/support">Поддержка</a></div>
-    {location.pathname==='/support'?<><h1>Поддержка</h1><Message/></>:location.pathname==='/admin'?<Admin/>:<Organization/>}
+    {location.pathname==='/support'?<><h1>Поддержка</h1><Message/><p><a href="/agreement.html" target="_blank" rel="noopener">Пользовательское соглашение</a></p></>:location.pathname==='/admin'?<Admin/>:<Organization/>}
   </main>
 }

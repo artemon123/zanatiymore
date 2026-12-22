@@ -123,6 +123,7 @@ export function Login({done}:{done:()=>void}){
     <p role="alert">{error}</p>
     <button className="active wide" disabled={sending}>{sending?'Подождите…':signup?'Зарегистрироваться':'Войти'}</button>
     <button className="wide" type="button" disabled={sending} onClick={()=>{register(!signup);setError('')}}>{signup?'Уже есть аккаунт':'Создать аккаунт'}</button>
+    <div className="wide"><a href="/agreement.html" target="_blank" rel="noopener">Пользовательское соглашение</a></div>
   </form>
 }
 
