@@ -1,0 +1,53 @@
+{
+  "_copyright": "Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE.",
+  "frozen_now": "2026-12-15T18:30:00+03:00",
+  "venues": {
+    "clay": {"distance_m":800},
+    "court": {"distance_m":1500},
+    "near_rink": {"distance_m":950},
+    "far_rink": {"distance_m":5100},
+    "exhibit": {"distance_m":1100},
+    "museum": {"distance_m":2100},
+    "studio": {"distance_m":2600},
+    "park": {"distance_m":600}
+  },
+  "cards": {
+    "C": {"status":"published","subcategory":"potteryClass","age_min":12,"price_kind":"fixed","price_rub":1600,"price_unit":"person"},
+    "V": {"status":"published","subcategory":"volleyball","age_min":16,"price_kind":"fixed","price_rub":3000,"price_unit":"group"},
+    "H": {"status":"published","subcategory":"hockey","age_min":10,"price_kind":"unknown"},
+    "X": {"status":"published","subcategory":"photoShow","age_min":6,"price_kind":"from","price_rub":400,"price_unit":"person"},
+    "M": {"status":"published","subcategory":"historyTour","age_min":8,"price_kind":"unknown"},
+    "A": {"status":"published","subcategory":"drawing","age_min":14,"price_kind":"unknown"},
+    "P": {"status":"published","subcategory":"walkingTour","age_min":6,"price_kind":"unknown","venue_id":"park"},
+    "D": {"status":"draft","subcategory":"volleyball","age_min":12,"price_kind":"unknown"}
+  },
+  "sessions": {
+    "C01": {"card_id":"C","venue_id":"clay","mode":"fixed_start","starts_at":"2026-12-15T18:45:00+03:00","ends_at":"2026-12-15T20:00:00+03:00"},
+    "C02": {"card_id":"C","venue_id":"clay","mode":"fixed_start","starts_at":"2026-12-15T19:30:00+03:00","ends_at":"2026-12-15T21:00:00+03:00"},
+    "V01": {"card_id":"V","venue_id":"court","mode":"fixed_start","starts_at":"2026-12-15T19:00:00+03:00","ends_at":"2026-12-15T20:00:00+03:00"},
+    "H01": {"card_id":"H","venue_id":"near_rink","mode":"fixed_start","starts_at":"2026-12-15T09:00:00+03:00","ends_at":"2026-12-15T11:00:00+03:00"},
+    "H02": {"card_id":"H","venue_id":"far_rink","mode":"fixed_start","starts_at":"2026-12-15T19:00:00+03:00","ends_at":"2026-12-15T21:00:00+03:00"},
+    "H03": {"card_id":"H","venue_id":"near_rink","mode":"fixed_start","starts_at":"2026-12-16T19:00:00+03:00","ends_at":"2026-12-16T21:00:00+03:00"},
+    "X01": {"card_id":"X","venue_id":"exhibit","mode":"open_window","starts_at":"2026-12-15T10:00:00+03:00","ends_at":"2026-12-15T21:00:00+03:00","last_admission_at":"2026-12-15T20:00:00+03:00"},
+    "M01": {"card_id":"M","venue_id":"museum","mode":"timed_entry","starts_at":"2026-12-15T20:00:00+03:00","ends_at":"2026-12-15T21:00:00+03:00"},
+    "A01": {"card_id":"A","venue_id":"studio","mode":"fixed_start","starts_at":"2026-12-15T19:10:00+03:00","ends_at":"2026-12-15T21:00:00+03:00"},
+    "D01": {"card_id":"D","venue_id":"court","mode":"fixed_start","starts_at":"2026-12-15T19:10:00+03:00","ends_at":"2026-12-15T20:00:00+03:00"}
+  },
+  "cases": [
+    {"id":"S01","query":{"subcategories":["volleyball","masterclass"],"radius_m":2000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:30:00+03:00"},"expected_session_ids":["C01","V01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S02","query":{"subcategories":["volleyball","masterclass"],"radius_m":1500,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:31:00+03:00"},"expected_session_ids":["C01","C02","V01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S03","query":{"subcategories":["volleyball","masterclass"],"radius_m":1499,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:30:00+03:00"},"expected_session_ids":["C01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S04","query":{"subcategories":["hockey"],"radius_m":2000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T22:00:00+03:00"},"expected_session_ids":[],"expected_unscheduled_card_ids":[]},
+    {"id":"S05","query":{"subcategories":["hockey"],"radius_m":6000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T22:00:00+03:00"},"expected_session_ids":["H02"],"expected_unscheduled_card_ids":[]},
+    {"id":"S06","query":{"subcategories":["hockey"],"radius_m":2000,"from":"2026-12-16T18:00:00+03:00","until":"2026-12-16T22:00:00+03:00"},"expected_session_ids":["H03"],"expected_unscheduled_card_ids":[]},
+    {"id":"S07","query":{"subcategories":["photoShow"],"radius_m":2000,"from":"2026-12-15T20:00:00+03:00","until":"2026-12-15T21:00:00+03:00"},"expected_session_ids":["X01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S08","query":{"subcategories":["photoShow"],"radius_m":2000,"from":"2026-12-15T20:01:00+03:00","until":"2026-12-15T21:00:00+03:00"},"expected_session_ids":[],"expected_unscheduled_card_ids":[]},
+    {"id":"S09","query":{"subcategories":["walkingTour"],"radius_m":1000},"expected_session_ids":[],"expected_unscheduled_card_ids":["P"]},
+    {"id":"S10","query":{"subcategories":["walkingTour"],"radius_m":1000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:30:00+03:00"},"expected_session_ids":[],"expected_unscheduled_card_ids":[]},
+    {"id":"S11","query":{"subcategories":["volleyball","masterclass"],"radius_m":2000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:30:00+03:00","age":12},"expected_session_ids":["C01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S12","query":{"subcategories":[],"radius_m":6000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T22:00:00+03:00","price_kind":"from"},"expected_session_ids":["X01"],"expected_unscheduled_card_ids":[]},
+    {"id":"S13","query":{"subcategories":["volleyball"],"radius_m":2000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T19:30:00+03:00"},"expected_session_ids":[],"expected_unscheduled_card_ids":[],"overrides":{"replace_sessions":{"V01":{"card_id":"V","venue_id":"court","mode":"fixed_start","starts_at":"2026-12-15T19:00:00+03:00","ends_at":"2026-12-15T20:00:00+03:00","status":"cancelled"}}}},
+    {"id":"S14","query":{"subcategories":["hockey"],"radius_m":2000,"from":"2026-12-15T18:30:00+03:00","until":"2026-12-15T22:00:00+03:00"},"expected_session_ids":["H02"],"expected_unscheduled_card_ids":[],"overrides":{"replace_sessions":{"H02":{"card_id":"H","venue_id":"near_rink","mode":"fixed_start","starts_at":"2026-12-15T19:00:00+03:00","ends_at":"2026-12-15T21:00:00+03:00"}}}},
+    {"id":"S15","query":{"subcategories":["historyTour"],"radius_m":3000,"from":"2026-12-15T23:00:00+03:00","until":"2026-12-16T00:30:00+03:00"},"expected_session_ids":["M02"],"expected_unscheduled_card_ids":[],"overrides":{"add_sessions":{"M02":{"card_id":"M","venue_id":"museum","mode":"timed_entry","starts_at":"2026-12-15T23:45:00+03:00","ends_at":"2026-12-16T01:00:00+03:00"}}}}
+  ]
+}

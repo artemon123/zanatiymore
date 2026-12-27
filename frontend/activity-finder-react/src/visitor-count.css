@@ -1,0 +1,22 @@
+/* Copyright (c) 2026 Лачихин Артем Андреевич. Все права защищены. См. LICENSE. */
+.visitorCount {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(3px + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid #91bde54a;
+  border-radius: 12px;
+  background: #062654ed;
+  color: #e2efff;
+  font: 12px/16px Arial, sans-serif;
+  pointer-events: none;
+}
+.visitorCount svg { color: #baabff; }
+@media (max-width: 800px) {
+  .finder ~ .visitorCount { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .finder:is(.panelOpen, :has(.preview)) ~ .visitorCount { display: none; }
+}
