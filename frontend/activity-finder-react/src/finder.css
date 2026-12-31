@@ -315,6 +315,14 @@
 .houseMap{height:320px;position:relative;margin:10px 0}
 .editor .houseMap aside.tools{position:absolute;display:grid;right:10px;top:15px}
 .houseInput [aria-pressed=true]{background:#5b3cc1}
+.houseInput .addressChoices{
+  display:grid;gap:4px;max-height:210px;overflow-y:auto;padding:4px;
+  background:#102f55;border:var(--edge);border-radius:12px;
+}
+.houseInput .addressChoices button.wide{
+  margin:0;background:#204c7d;color:#fff;justify-content:flex-start;text-align:left;
+}
+.houseInput .addressChoices button.wide:is(:hover,:focus-visible){background:#30639b}
 .planner{margin:12px 0}
 .planner summary{padding:10px 0;cursor:pointer}
 .planner .row button{white-space:normal}

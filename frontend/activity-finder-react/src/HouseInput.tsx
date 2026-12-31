@@ -63,7 +63,7 @@ export default function HouseInput({value,change}:{value:Venue,change:(v:Venue)=
       <label>Город<input value={value.city} onChange={e=>type(e.target.value,street,house,true)}/></label>
       <div className="fields"><label>Улица<input value={street} onChange={e=>type(value.city,e.target.value,house)}/></label>
         <label>Дом<input value={house} onChange={e=>type(value.city,street,e.target.value)}/></label></div>
-      {choices.length>0&&<div role="group" aria-label="Подсказки адреса" style={{display:"grid",gap:4,maxHeight:210,overflowY:"auto",padding:4,background:"#eeeafa"}}>
+      {choices.length>0&&<div className="addressChoices" role="group" aria-label="Подсказки адреса">
         {choices.map((h,i)=><button className="wide" key={i} onClick={()=>choose(h)}>{[h.city,h.street,h.house].filter(Boolean).join(', ')}</button>)}
       </div>}
       <button disabled={!street} onClick={()=>{search('');find({text:value.city+', '+value.address})}}>Найти адрес</button>
