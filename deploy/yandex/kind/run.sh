@@ -80,8 +80,10 @@ esac
 kube get pods,svc,pvc,ingress
 case "$action" in
   ingress|app|all|status)
+    echo 'Checking HTTPS pages and API...'
     resolve=(--connect-to "${domain:-$site_host}:443:127.0.0.1:443")
     for path in / /editor /support /profile /admin /api/v1/map; do
+      echo "Checking $path"
       curl -fsS --connect-timeout 5 --max-time 20 --retry 24 --retry-all-errors --retry-delay 5 \
         "${resolve[@]}" "$origin$path" -o /dev/null
     done

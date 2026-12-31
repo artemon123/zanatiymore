@@ -25,16 +25,23 @@ function restoreQuery():Filters{
   return {...saved,categories:[...new Set(ids)]}
 }
 const reset:Filters={categories:[]}
-function useResults(query:Filters|null,reload:number){
+function useResults(query:Filters|null,reload:number,bounds:string,favorites?:string[]){
   const [data,set]=useState<{query:Filters,hits:Hit[],error?:string}>()
   useEffect(()=>{
-    if(!query)return
-    set(undefined)
+    if(!query||(!bounds&&!favorites))return
+    const load=async()=>{
+      if(!favorites)return cardsApi.map({...query,bounds})
+      const hits:Hit[]=[]
+      for(let i=0;i<favorites.length&&!cancelled;i+=50)
+        hits.push(...await cardsApi.map({...query,slugs:favorites.slice(i,i+50)}))
+      return hits
+    }
+    set(previous=>previous?.query===query&&!previous.error?previous:undefined)
     let cancelled=false
-    const timer=setTimeout(()=>cardsApi.map(query).then(hits=>{if(!cancelled)set({query,hits})})
+    const timer=setTimeout(()=>load().then(hits=>{if(!cancelled)set({query,hits})})
       .catch(error=>{if(!cancelled)set({query,hits:[],error:error.status===400?error.message:'Не удалось загрузить занятия'})}),150)
     return ()=>{clearTimeout(timer);cancelled=true}
-  },[query,reload])
+  },[query,reload,bounds,favorites])
   return data?.query===query?data:undefined
 }
 function Preview({hit,close,nearby,select,saved,save}:{saved:boolean,save:()=>void,hit:Hit,close:()=>void,nearby:string[],select:(key:string)=>void}){
@@ -122,8 +129,9 @@ function Finder(){
     },800)
     return ()=>clearTimeout(timer)
   },[term,selectedCategories])
-  const data=useResults(query,reload),pending=useResults(draft,reload)
-  const savedData=useResults(panel==='favorites'?reset:null,reload)
+  const [bounds,setBounds]=useState('')
+  const data=useResults(query,reload,bounds),pending=useResults(draft,reload,bounds)
+  const savedData=useResults(panel==='favorites'?reset:null,reload,'',favorites)
   const listData=panel==='favorites'?savedData:data
   const q=draft||query
   const active=data?.hits.find(h=>keyOf(h)===selected)
@@ -210,7 +218,7 @@ function Finder(){
       <div className="desktop">{filters}{chips}</div>
       <MobileBar panel={panel} q={q} update={update} open={openPanel}/>
       <div className="stage">
-        <Places hits={data?.hits||[]} ready={!!data&&!data.error} query={query} selected={selected} select={(key,keys=[])=>{if(key)track('tab','preview');select(key);setNearby(keys)}} origin={origin} locate={locate}/>
+        <Places onBounds={setBounds} hits={data?.hits||[]} ready={!!data&&!data.error} query={query} selected={selected} select={(key,keys=[])=>{if(key)track('tab','preview');select(key);setNearby(keys)}} origin={origin} locate={locate}/>
         {active&&!panel&&<Preview saved={favorites.includes(active.slug)} save={()=>toggleFavorite(active.slug)} key={selected} hit={active} nearby={nearby.filter(id=>data?.hits.some(h=>keyOf(h)===id))} select={select} close={()=>select('')}/>}
         {(message||!data?.hits.length)&&<div className="notice panel" role="status">{message||(!data?'Ищем занятия…':data.error||'Ничего не найдено')}
           {message?<button onClick={()=>notify('')}>ОК</button>:data?.error?<button onClick={()=>retry(reload+1)}>Повторить</button>:data&&<button onClick={()=>apply(reset)}>Сбросить</button>}</div>}

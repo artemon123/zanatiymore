@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import java.net.*;
 import java.net.http.*;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 
@@ -16,57 +15,89 @@ import java.util.*;
 class HouseFinder {
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final ObjectMapper json;
+    private static final String BASE="https://suggestions.dadata.ru/suggestions/api/4_1/rs/";
     private final String key;
-    HouseFinder(ObjectMapper json,@Value("${YANDEX_GEOCODER_KEY:}") String key){
+
+    HouseFinder(ObjectMapper json,@Value("${DADATA_API_KEY:}") String key){
         this.json=json;
-        this.key=key;
+        this.key=key.trim();
     }
     record Suggestion(String city,String street,String house,Double lat,Double lon) {}
 
-    List<Suggestion> find(String text,Double lat,Double lon){
-        boolean reverse=lat!=null || lon!=null;
-        Catalog.require(reverse?Catalog.point(lat,lon):text!=null && text.length()>=3 && text.length()<=300,
+    List<Suggestion> suggest(String text){
+        return lookup(text,null,null,true,false);
+    }
+
+    List<Suggestion> find(String text,Double lat,Double lon,boolean resolve){
+        return lookup(text,lat,lon,false,resolve);
+    }
+
+    private List<Suggestion> lookup(String text,Double lat,Double lon,boolean street,boolean resolve){
+        boolean reverse=lat!=null||lon!=null;
+        Catalog.require(reverse?Catalog.point(lat,lon):text!=null&&text.trim().length()>=3&&text.length()<=300,
                 "Уточните адрес или точку");
-        if(key.isBlank()||key.startsWith("github_pat_"))
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"Геокодер Яндекса не настроен");
-        String query=reverse?lon+","+lat:text;
+        if(key.isBlank())throw unavailable("Поиск адресов не настроен. Нужен ключ DaData");
+        var body=json.createObjectNode().put("count",resolve?1:6);
+        if(reverse)body.put("lat",lat).put("lon",lon).put("radius_meters",100);
+        else{
+            body.put("query",text.trim());
+            if(street)body.putObject("from_bound").put("value","street");
+            body.putObject("to_bound").put("value",street?"street":"house");
+        }
         try{
-            var uri=URI.create("https://geocode-maps.yandex.ru/v1/?format=json&lang=ru_RU&results=6&apikey="+
-                    URLEncoder.encode(key,StandardCharsets.UTF_8)+"&geocode="+URLEncoder.encode(query,StandardCharsets.UTF_8)
-                    +(reverse?"&kind=house":""));
-            var response=http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(7)).build(),
-                    HttpResponse.BodyHandlers.ofString());
-            if(response.statusCode()==200){
-                var results=parse(json.readTree(response.body()),reverse);
-                if(!reverse)return results;
-                return results.stream().min(Comparator.comparingDouble(h->Catalog.distance(lat,lon,
-                        new Catalog.Venue("","","",h.lat(),h.lon(),true)))).stream().toList();
+            var request=HttpRequest.newBuilder(URI.create(BASE+(reverse?"geolocate":"suggest")+"/address"))
+                    .timeout(Duration.ofSeconds(7)).header("Authorization","Token "+key)
+                    .header("Content-Type","application/json").header("Accept","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+            var response=http.send(request,HttpResponse.BodyHandlers.ofString());
+            switch(response.statusCode()){
+                case 200: return parse(json.readTree(response.body()),reverse);
+                case 401,403: throw unavailable("DaData отклонила запрос. Проверьте ключ и лимит запросов");
+                case 429: throw unavailable("Слишком много запросов адреса. Повторите позже");
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
-        catch(java.io.IOException|IllegalArgumentException ignored){ /* Do not log request URI with credentials. */ }
-        throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"Не удалось получить адрес от Яндекса");
+        catch(java.io.IOException|IllegalArgumentException ignored){ /* Never log credentials. */ }
+        throw unavailable("Поиск адресов временно недоступен");
+    }
+
+    private static ApiException unavailable(String message){
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,message);
+    }
+
+    private static String first(JsonNode data,String... fields){
+        for(String field:fields){
+            String value=data.path(field).asText("").trim();
+            if(!value.isEmpty())return value;
+        }
+        return "";
     }
 
     static List<Suggestion> parse(JsonNode root,boolean reverse){
-        var result=new ArrayList<Suggestion>();
-        for(var member:root.at("/response/GeoObjectCollection/featureMember")){
-            var geo=member.path("GeoObject");
-            var meta=geo.at("/metaDataProperty/GeocoderMetaData");
-            var fields=new HashMap<String,String>();
-            for(var part:meta.at("/Address/Components"))
-                fields.put(part.path("kind").asText(),part.path("name").asText());
-            String city=fields.getOrDefault("locality",fields.getOrDefault("province",""));
-            String street=fields.getOrDefault("street",""),house=fields.getOrDefault("house","");
-            if(city.isBlank())continue;
-            if(!"house".equals(meta.path("kind").asText())||house.isBlank()||street.isBlank()){
-                if(!reverse)result.add(new Suggestion(city,street,"",null,null));
-                continue;
+        var result=new LinkedHashSet<Suggestion>();
+        if(root==null||!root.path("suggestions").isArray())throw unavailable("Некорректный ответ DaData");
+        for(var item:root.path("suggestions")){
+            var data=item.path("data");
+            String city=first(data,"city","region");
+            String settlement=first(data,"settlement_with_type","settlement");
+            if(!settlement.isEmpty())city=city.isEmpty()?settlement:city+", "+settlement;
+            if(city.isEmpty()||!first(data,"flat","room").isEmpty())continue;
+            String street=first(data,"street_with_type","street");
+            String house=first(data,"house");
+            if(!house.isEmpty()&&street.isEmpty())continue;
+            for(String part:List.of("block","building")){
+                String number=first(data,part);
+                if(!number.isEmpty())house+=" "+first(data,part+"_type")+" "+number;
             }
-            String[] pos=geo.at("/Point/pos").asText().split(" ");
-            if(pos.length!=2)continue;
-            double lat=Double.parseDouble(pos[1]),lon=Double.parseDouble(pos[0]);
-            if(Catalog.point(lat,lon))result.add(new Suggestion(city,street,house,lat,lon));
+            Double lat=null,lon=null;
+            if(!house.isBlank()&&"0".equals(first(data,"qc_geo"))){
+                double y=data.path("geo_lat").asDouble(Double.NaN);
+                double x=data.path("geo_lon").asDouble(Double.NaN);
+                if(Catalog.point(y,x)){lat=y;lon=x;}
+            }
+            if(reverse&&lat==null)continue;
+            result.add(new Suggestion(city,street,house,lat,lon));
+            if(reverse)break; // DaData sorts houses by distance.
         }
-        return result.stream().distinct().toList();
+        return List.copyOf(result);
     }
 }

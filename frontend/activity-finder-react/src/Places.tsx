@@ -49,8 +49,8 @@ function position({x,y}:{x:number,y:number}){
   return {left:'calc(50% + '+x+'px)',top:'calc(50% + '+y+'px)'}
 }
 
-export default function Places({hits,ready,query,select,selected,origin,locate,house=false}:{
-  hits:Hit[],ready:boolean,query:Filters,select:(id:string,group?:string[])=>void,selected:string,origin:(point:Point)=>void,locate:()=>void,house?:boolean
+export default function Places({hits,ready,query,select,selected,origin,locate,house=false,onBounds}:{
+  hits:Hit[],ready:boolean,query:Filters,select:(id:string,group?:string[])=>void,selected:string,origin:(point:Point)=>void,locate:()=>void,house?:boolean,onBounds?:(bounds:string)=>void
 }){
   const remember=(v:View)=>{if(!house)saveSearchView(v)}
   const host=useRef<HTMLDivElement>(null)
@@ -79,6 +79,22 @@ export default function Places({hits,ready,query,select,selected,origin,locate,h
     }
     if(sheet.current)sheet.current.style.transform=''
   },[view])
+  useLayoutEffect(()=>{
+    const node=host.current
+    if(!node||!onBounds)return
+    const update=()=>{
+      const w=node.clientWidth/2,h=node.clientHeight/2
+      if(!w||!h)return
+      const {point}=projection(view)
+      const [south,west]=point(-w,h),[north,east]=point(w,-h)
+      const world=2*w>=256*2**view.zoom
+      onBounds([south,world?-180:west,north,world?180:east].join(','))
+    }
+    update()
+    const observer=new ResizeObserver(update)
+    observer.observe(node)
+    return ()=>observer.disconnect()
+  },[view,onBounds])
   const initialSearch=useRef(searchKey)
   useLayoutEffect(()=>{
     if(!startNearby)return
@@ -190,6 +206,7 @@ export default function Places({hits,ready,query,select,selected,origin,locate,h
   useEffect(()=>{
     if(!ready||previousSearch.current===searchKey)return
     previousSearch.current=searchKey
+    if(onBounds&&!query.radius)return
     const size=host.current?.getBoundingClientRect?.()
     const width=Math.max(100,(size?.width||360)-94),height=Math.max(100,(size?.height||420)-108)
     let position:Point=center

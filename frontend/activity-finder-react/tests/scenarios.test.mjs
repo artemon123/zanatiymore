@@ -37,15 +37,16 @@ function scenario(){
   const slots=[8,9,10].map((n,i)=>({id:'s'+i,venue:'a',mode:'fixed_start',start:'2030-01-01T'+String(n).padStart(2,'0')+':00',end:'2030-01-01T'+String(n+1).padStart(2,'0')+':00'}))
   const doc={slug:'match',published:true,version:1,card,profileId:1}
   const log=[]
-  const book=location.search==='?address'?[]:[venue]
+  const book=['?address','?point'].includes(location.search)?[]:[venue]
   const realFetch=window.fetch.bind(window)
   window.fetch=async(path,options={})=>{
     const route=path.split('?')[0].replace('/api/v1/','')
     const body=options.body&&typeof options.body==='string'?JSON.parse(options.body):null
-    log.push({route,body,upload:options.body instanceof FormData?options.body.get('full')?.type:null})
+    log.push({route,path,body,upload:options.body instanceof FormData?options.body.get('full')?.type:null})
     if(route==='addresses'&&options.method==='POST')book.push(body)
     const data={'media/photo':{url:'/api/v1/media/11111111-2222-3333-4444-555555555555'},map:[{slug:'match',card,venue,slots}],cards:[doc],addresses:book,
-      'addresses/find':[{city:venue.city,street:'Невский проспект',house:'10',lat:venue.lat,lon:venue.lon}],
+      'addresses/streets':[{city:venue.city,street:'Невский проспект',house:'',lat:null,lon:null}],
+      'addresses/find':[{city:venue.city,street:'Невский проспект',house:'10',...(location.search==='?address'&&!path.includes('resolve=true')?{lat:null,lon:null}:{lat:venue.lat,lon:venue.lon})}],
       'users/me':{id:7,role:'ADMIN',email:'test@example.org'},'users/me/avatar':{url:''},
       'cards/save':body,'cards/match/owners':{canManage:true,team:[{role:'Владелец',email:'test@example.org',id:7}],coowners:[]},
       admin:{users:9,organizers:4,views:20,visits:10,events:[{kind:'search',label:'хоккей',hits:3}]},
@@ -68,6 +69,11 @@ function scenario(){
     try{
       for(let i=0;i<6;i++)await wait()
       if(url==='/'){
+        const requests=log.filter(x=>x.route==='map')
+        check(requests.length&&requests.every(x=>{
+          const coords=new URL(x.path,location.href).searchParams.get('bounds')?.split(',').map(Number)
+          return coords?.length===4&&coords[0]<coords[2]&&coords[1]<coords[3]
+        }),'Границы видимой области')
         const pin=one('.mapMarker')
         check(pin?.querySelector('svg path'),'Значок метки')
         const r=pin.getBoundingClientRect()
@@ -77,6 +83,13 @@ function scenario(){
         check(one('.preview .intro strong')?.textContent==='Спорт'&&!one('.preview sea-day'),'Прежнее превью')
         one('.preview .close').click();await wait()
         if(innerWidth>800){
+          one('[title="Приблизить"]').click()
+          await new Promise(ok=>setTimeout(ok,450))
+          const span=x=>{
+            const b=new URL(x.path,location.href).searchParams.get('bounds').split(',').map(Number)
+            return b[3]-b[1]
+          }
+          check(span(log.filter(x=>x.route==='map').at(-1))<span(requests.at(-1)),'Новые границы после приближения')
           const menu=one('.side .catalog')
           const top=menu.querySelector('.allCategories').getBoundingClientRect()
           const sections=menu.querySelector('[aria-label="Категории"]').getBoundingClientRect()
@@ -116,14 +129,34 @@ function scenario(){
         check(log.some(x=>x.upload==='image/jpeg'),'Резервный JPEG')
         await wait();button('Сохранить черновик');await wait()
         check(log.some(x=>x.route==='cards/save'&&x.body.card.photos.length===1),'Фото привязано к черновику')
+      }else if(url==='/editor'&&location.search==='?point'){
+        button('Добавить адрес');await wait()
+        one('#addressBook .houseInput button[aria-pressed=false]').click();await wait()
+        const layer=one('#addressBook .widgetDrag')
+        check(layer,'Карта для выбора дома')
+        const rect=layer.getBoundingClientRect()
+        // Synthetic pointer events do not own a native pointer capture.
+        layer.setPointerCapture=()=>{}
+        for(const type of ['pointerdown','pointerup'])
+          layer.dispatchEvent(new PointerEvent(type,{bubbles:true,isPrimary:true,button:0,
+            clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2}))
+        await wait()
+        const params=new URL(log.find(x=>x.route==='addresses/find').path,location.href).searchParams
+        check(Number(params.get('lat'))>59&&Number(params.get('lon'))>30,'Координаты точки')
+        check(one('#addressBook .houseInput p')?.textContent.includes(venue.address),'Адрес выбранного дома')
+        button('Сохранить адрес');await wait()
+        check(book.length===1&&book[0].confirmed&&book[0].lat===venue.lat&&book[0].lon===venue.lon,'Координаты сохранены')
       }else if(url==='/editor'&&location.search==='?address'){
         button('Добавить адрес');await wait()
         check(one('#addressBook').open&&one('#addressBook h3')===document.activeElement,'Переход к форме адреса')
         const fields=document.querySelectorAll('#addressBook .fields input')
-        change(fields[0],'Невский проспект');await wait();change(fields[1],'10');await wait()
-        one('#addressBook .houseInput button:not([aria-pressed])').click();await wait()
+        change(fields[0],'Нев');await new Promise(ok=>setTimeout(ok,600))
+        one('#addressBook [role=group] button.wide').click();await wait()
+        check(fields[0].value==='Невский проспект'&&!fields[1].value,'Автозаполнение улицы')
+        change(fields[1],'10');await new Promise(ok=>setTimeout(ok,600))
         one('#addressBook button.wide').click();await wait()
         button('Сохранить адрес');await wait()
+        check(log.some(x=>x.route==='addresses/find'&&x.path.includes('resolve=true')),'Уточнение координат')
         check(book.length===1&&book[0].confirmed&&book[0].address===venue.address,'Справочник')
         check(!log.some(x=>x.route==='cards/save')&&one('#addressBook .fields input').value==='','Адрес без создания карточки')
         button('Добавить расписание');await wait()
@@ -171,6 +204,8 @@ for(const [name,path,width] of [
   ['Редактор, команда, плюс, дом','/editor',390],
   ['Личный справочник на телефоне','/editor?address',390],
   ['Личный справочник на компьютере','/editor?address',1366],
+  ['Выбор дома на карте телефона','/editor?point',390],
+  ['Выбор дома на карте компьютера','/editor?point',1366],
   ['Приглашение администратора','/editor#invite=test',390],
   ['Телефон без экспорта WebP, привязка JPEG к черновику','/editor?photo',390],
   ['Обращение гостя','/support',390],

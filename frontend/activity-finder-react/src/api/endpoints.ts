@@ -21,7 +21,7 @@ export const authApi = {
 }
 
 export const cardsApi = {
-  map: (query:Filters) => api.get<Hit[]>('/api/v1/map'+qs(query)),
+  map: (query:Filters & {bounds?:string,slugs?:string[]}) => api.get<Hit[]>('/api/v1/map'+qs(query)),
   owners: (slug:string) => api.get<CardAccess>('/api/v1/cards/'+slug+'/owners'),
   addOwner: (slug:string,email:string) => api.post<CardAccess>('/api/v1/cards/'+slug+'/owners',{email}),
   removeOwner: (slug:string,id:number) => api.delete<CardAccess>('/api/v1/cards/'+slug+'/owners/'+id),
@@ -71,7 +71,8 @@ export const addresses={
   list:()=>api.get<Venue[]>('/api/v1/addresses'),
   save:(v:Venue)=>api.post<Venue[]>('/api/v1/addresses',v),
   remove:(id:string)=>api.delete<Venue[]>('/api/v1/addresses/'+id),
-  find:(query:{text:string}|{lat:number,lon:number})=>api.get<House[]>('/api/v1/addresses/find'+qs(query))
+  streets:(text:string)=>api.get<House[]>('/api/v1/addresses/streets'+qs({text})),
+  find:(query:{text:string,resolve?:boolean}|{lat:number,lon:number})=>api.get<House[]>('/api/v1/addresses/find'+qs(query))
 }
 export const community={
   accept:(token:string)=>api.post<void>('/api/v1/invitations/accept',{token}),

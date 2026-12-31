@@ -20,7 +20,11 @@ class CardController {
     private static final String PATH="/spb/zanyatiya/";
 
     @GetMapping("/api/v1/map")
-    List<Hit> search(@ModelAttribute Query query) { return service.results(query); }
+    List<Hit> search(@ModelAttribute Query query,
+            @RequestParam(required=false) List<Double> bounds,
+            @RequestParam(required=false) List<String> slugs) {
+        return service.results(query,bounds,slugs);
+    }
 
     @GetMapping("/api/v1/cards")
     List<Document> list() { return service.mine(SecurityUtils.currentUserId()); }

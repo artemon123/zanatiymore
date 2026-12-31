@@ -13,10 +13,13 @@ import static org.lachikhins.zanatiymore.security.SecurityUtils.currentUserId;
 class AddressController {
     private final HouseFinder finder;
     private final AddressRepository places;
+    @GetMapping("/streets")
+    List<HouseFinder.Suggestion> streets(@RequestParam String text){return finder.suggest(text);}
     @GetMapping("/find")
     List<HouseFinder.Suggestion> find(@RequestParam(defaultValue="") String text,
+            @RequestParam(defaultValue="false") boolean resolve,
             @RequestParam(required=false) Double lat,@RequestParam(required=false) Double lon){
-        return finder.find(text,lat,lon);
+        return finder.find(text,lat,lon,resolve);
     }
     @GetMapping List<Venue> list(){return places.list(currentUserId());}
     @PostMapping List<Venue> save(@RequestBody Venue v){

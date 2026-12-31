@@ -19,7 +19,7 @@ function GalleryExamples(){
     setLoading(true)
     setFailed(false)
     try{
-      const hits=await cardsApi.map({categories:['potteryClass','hockey','robotics']})
+      const hits=await cardsApi.map({slugs:['demo-masterclass','demo-hockey','demo-robotics'],categories:['potteryClass','hockey','robotics']})
       setExamples(['demo-masterclass','demo-hockey','demo-robotics'].flatMap(slug=>
         hits.filter(hit=>hit.slug===slug).slice(0,1)))
     }catch{setFailed(true)}finally{setLoading(false)}

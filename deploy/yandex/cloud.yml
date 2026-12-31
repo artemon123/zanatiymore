@@ -3,6 +3,7 @@ services:
   app:
     ports: !reset []
     environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: native
       CORS_ORIGINS: https://${SITE_DOMAIN:?SITE_DOMAIN is required}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
   web:

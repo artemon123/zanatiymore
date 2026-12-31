@@ -119,7 +119,7 @@ class CardService {
         return find(mine(owner),d.slug());
     }
 
-    List<Hit> results(Query q) {
+    List<Hit> results(Query q,List<Double> bounds,List<String> slugs) {
         require(blank(q.direction()) || DIRECTIONS.contains(q.direction()),"Выберите направление");
         require(blank(q.preset()) || Set.of("today","tomorrow","evening","hour","custom").contains(q.preset()),"Выберите день");
         require(q.timeFrom()==null && q.timeTo()==null ||
@@ -135,6 +135,11 @@ class CardService {
         require(q.from()==null || q.until()==null || q.from().isBefore(q.until()),"Проверьте интервал");
         require(!"custom".equals(q.preset()) || q.from()!=null && q.until()!=null,"Укажите начало и конец интервала");
         require((q.age()==null || q.age()>=0) && (q.maxPrice()==null || q.maxPrice()>=0),"Проверьте возраст и цену");
-        return search(live(),q,now(),q.lat()==null?null:v->distance(q.lat(),q.lon(),v));
+        require(slugs==null || slugs.size()<=50,"Слишком много карточек");
+        var area=MapArea.parse(bounds);
+        var docs=live().stream().filter(d->(slugs==null||slugs.contains(d.slug()))
+                && d.card().venues().stream().anyMatch(area::contains)).toList();
+        var matches=search(docs,q,now(),q.lat()==null?null:v->distance(q.lat(),q.lon(),v));
+        return area.sample(docs,matches);
     }
 }

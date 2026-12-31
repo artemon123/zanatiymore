@@ -63,14 +63,13 @@ class CommunityTest {
         assertFalse(matches(day.get(3),now,now.plusHours(1)));
     }
 
-    @Test void reverseRequiresHouseAndConvertsLongitudeFirst() throws Exception {
+    @Test void reverseRequiresExactHouseCoordinates() throws Exception {
         var json=new ObjectMapper().readTree("""
-            {"response":{"GeoObjectCollection":{"featureMember":[
-              {"GeoObject":{"metaDataProperty":{"GeocoderMetaData":{"kind":"street"}}}},
-              {"GeoObject":{"Point":{"pos":"30.32 59.94"},"metaDataProperty":{"GeocoderMetaData":{
-                "kind":"house","Address":{"Components":[{"kind":"locality","name":"Санкт-Петербург"},
-                  {"kind":"street","name":"Невский проспект"},{"kind":"house","name":"20"}]}}}}}
-            ]}}}
+            {"suggestions":[
+              {"data":{"city":"Санкт-Петербург","street":"Невский","house":"18","qc_geo":"2","geo_lat":"59","geo_lon":"30"}},
+              {"data":{"city":"Санкт-Петербург","street_with_type":"Невский проспект","house":"20",
+                "geo_lon":"30.32","geo_lat":"59.94","qc_geo":"0"}}
+            ]}
             """);
         var result=HouseFinder.parse(json,true);
         assertEquals(1,result.size());

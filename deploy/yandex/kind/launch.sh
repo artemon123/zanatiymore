@@ -17,6 +17,16 @@ fi
 result=0
 sudo -n systemd-run --quiet --collect --wait --unit="$unit" --uid="$(id -un)" \
   --working-directory="$PWD" --setenv="HOME=$HOME" --property=Type=exec \
-  /bin/bash launch.sh "$id" --worker "$@" || result=$?
+  /bin/bash launch.sh "$id" --worker "$@" &
+runner=$!
+started=$SECONDS
+while kill -0 "$runner" 2>/dev/null; do
+  sleep 2
+  if (( SECONDS - started >= 15 )); then
+    echo "Deployment running ($SECONDS s)."
+    started=$SECONDS
+  fi
+done
+wait "$runner" || result=$?
 sudo -n journalctl -q --no-pager -o cat -u "$unit" -n 40 || true
 exit "$result"

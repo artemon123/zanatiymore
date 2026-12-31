@@ -21,8 +21,8 @@ class CardRepository {
     }
 
     List<Document> live() {
-        return db.query("SELECT slug,published_version,published FROM leisure_cards WHERE published IS NOT NULL",
-                (r,i)->new Document(r.getString(1),r.getLong(2),true,decode(r.getString(3))));
+        return db.query("SELECT slug,published_version,published,profile_id FROM leisure_cards WHERE published IS NOT NULL",
+                (r,i)->new Document(r.getString(1),r.getLong(2),true,decode(r.getString(3)),r.getObject(4,Long.class)));
     }
 
     private static final String HAS_ACCESS = """
